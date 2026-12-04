@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -98,3 +99,54 @@ def changed_paths(repo: Path, since: str, until: str = "HEAD") -> set[str] | Non
 def shared_includes(makefile_text: str) -> list[str]:
     """Общие файлы, которые подключает Makefile пакета (../halo.mk и т.п.)."""
     return re.findall(r"^-?include\s+\.\./([^\s#]+)", makefile_text, re.M)
+
+
+def _mkv(text: str, name: str) -> str:
+    """Значение переменной Makefile: NAME=, NAME:=, NAME?=."""
+    m = re.search(rf"^{name}\??\s*:?=\s*(\S+)", text, re.M)
+    return m.group(1) if m else ""
+
+
+def ref_of(farm: Farm, d: str, halo_text: str | None = None) -> dict:
+    """Ветка и запасной пин, из которых пакет берёт исходник."""
+    mk = farm.repo / d / "Makefile"
+    text = mk.read_text(errors="replace") if mk.exists() else ""
+    if halo_text is None:
+        halo = farm.repo / "halo.mk"
+        halo_text = halo.read_text(errors="replace") if halo.exists() else ""
+    if "../halo.mk" in text:
+        return {
+            "url": _url(text) or _url(halo_text),
+            "branch": _mkv(text, "HALO_BRANCH") or _mkv(halo_text, "HALO_BRANCH"),
+            "pin": _mkv(text, "HALO_PINNED") or _mkv(halo_text, "HALO_PINNED"),
+        }
+    if "AURORA_PINNED" in text:
+        return {"url": _url(text), "branch": _mkv(text, "AURORA_BRANCH"), "pin": _mkv(text, "AURORA_PINNED")}
+    if "HORIZON_UC_PINNED" in text:
+        return {"url": _url(text), "branch": _mkv(text, "HORIZON_UC_BRANCH"), "pin": _mkv(text, "HORIZON_UC_PINNED")}
+    return {"url": _url(text), "branch": "", "pin": _mkv(text, "PKG_SOURCE_VERSION")}
+
+
+def remote_head(url: str, branch: str, timeout: int = 8) -> str:
+    """Текущая голова ветки на сервере; "" — узнать не удалось."""
+    if not url or not branch:
+        return ""
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=5",
+    }
+    try:
+        proc = subprocess.run(
+            ["git", "ls-remote", "--heads", url, f"refs/heads/{branch}"],
+            capture_output=True, text=True, timeout=timeout, env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    if proc.returncode:
+        return ""
+    for line in proc.stdout.splitlines():
+        head = line.split("\t", 1)[0].strip()
+        if re.fullmatch(r"[0-9a-f]{40}", head):
+            return head
+    return ""

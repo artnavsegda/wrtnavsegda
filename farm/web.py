@@ -20,7 +20,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import buildbot, config, opkgcfg, repos, state
-from .sources import changed_paths, makefile_packages, repo_dirs, shared_includes, source_map
+from .sources import (
+    changed_paths, makefile_packages, ref_of, remote_head, repo_dirs, shared_includes, source_map,
+)
 
 STATIC = Path(__file__).resolve().parent / "static"
 PROJECT = Path(__file__).resolve().parent
@@ -73,6 +75,22 @@ class App:
     def __init__(self, host: str, port: int):
         self.host = host
         self.port = port
+        self._heads: dict[tuple[str, str], tuple[float, str]] = {}
+
+    def _branch_head(self, url: str, branch: str) -> str:
+        """Голова ветки с кэшем: 60 с успешный ответ, 30 с — неудача."""
+        key = (url, branch)
+        now = time.time()
+        cached = self._heads.get(key)
+        if cached:
+            ts, head = cached
+            if now - ts < (60 if head else 30):
+                return head
+        head = remote_head(url, branch)
+        if not head and cached:
+            return cached[1]
+        self._heads[key] = (now, head)
+        return head
 
     # ---------- данные ----------
 
@@ -230,6 +248,21 @@ class App:
             head_now = ""
         changed_cache: dict[str, set[str] | None] = {}
         stale_memo: dict[str, str] = {}
+        refs_cache: dict[str, dict] = {}
+
+        def ref_for(directory: str) -> dict:
+            if directory not in refs_cache:
+                refs_cache[directory] = ref_of(farm, directory) if directory else {}
+            return refs_cache[directory]
+
+        def source_view(name: str, directory: str) -> dict:
+            info = dict(sources.get(name) or {})
+            ref = ref_for(directory) if directory else {}
+            if ref.get("branch") and ref.get("url"):
+                head = self._branch_head(ref["url"], ref["branch"])
+                if head:
+                    info.update({"repo": ref["branch"], "commit": head[:7], "commit_full": head})
+            return info
 
         def changed_for(head: str):
             if head not in changed_cache:
@@ -246,8 +279,21 @@ class App:
             built = next((p for p in base.get("packages", []) if p.get("name") == name), None)
             mk = farm.repo / directory / "Makefile"
             shared = tuple(shared_includes(mk.read_text(errors="replace"))) if mk.exists() else ()
+            ref = ref_for(directory)
+            info = sources.get(name) or {}
+            current_commit = str(info.get("commit_full") or "")
+            current_repo = str(info.get("repo") or "")
+            if ref.get("branch") and ref.get("url"):
+                head = self._branch_head(ref["url"], ref["branch"])
+                # Пин не ведётся при роллинг-релизах: без ответа сервера
+                # считаем, что сравнить нечем, и не показываем ложное «устарело».
+                current_commit = head
+                current_repo = ref["branch"] or current_repo
+            elif ref.get("pin"):
+                current_commit = ref["pin"]
             reason = _stale_reason(
-                name, directory, built, sources.get(name, {}),
+                name, directory, built,
+                {"repo": current_repo, "commit_full": current_commit},
                 changed_for(str(refs.get("repo_head") or "")), shared,
             )
             stale_memo[name] = reason
@@ -286,7 +332,7 @@ class App:
                          "size": b.get("size", 0), "status": "новый", "build_version": b["version"],
                          "build_state": state_of(name), "dir": d,
                          "stale": stale_of(name, d),
-                         "source": sources.get(name, {})})
+                         "source": source_view(name, d)})
         for name in sorted(plan, key=lambda n: (plan[n][0], n)):
             if name in seen:
                 continue
@@ -294,7 +340,7 @@ class App:
             d = plan[name][1]
             rows.append({"name": name, "version": "", "arch": "", "depends": "", "size": 0,
                          "status": "не в фиде", "build_version": "", "build_state": state_of(name),
-                         "dir": d, "stale": stale_of(name, d), "source": sources.get(name, {})})
+                         "dir": d, "stale": stale_of(name, d), "source": source_view(name, d)})
         for d in repo_dirs(farm):
             for name in makefile_packages(farm.repo / d / "Makefile") or [d]:
                 if name in seen:
@@ -302,7 +348,7 @@ class App:
                 seen.add(name)
                 rows.append({"name": name, "version": "", "arch": "", "depends": "", "size": 0,
                              "status": "не в сборке", "build_version": "", "build_state": "",
-                             "dir": d, "stale": stale_of(name, d), "source": sources.get(name, {})})
+                             "dir": d, "stale": stale_of(name, d), "source": source_view(name, d)})
         rows.sort(key=lambda r: (plan.get(r["name"], (999, r.get("dir", "")))[0], r["name"]))
         current = None
         if stages and last:

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import buildbot, ipk, state
+from . import buildbot, ipk, sources, state
 from .config import Farm, Flavor, Platform
 
 SDK_FEED = "halo"  # имя src-link в feeds.conf SDK, одинаковое для обоих flavor
@@ -76,6 +76,8 @@ class Builder:
         self.log_fh = None
         self.started_ts = 0.0
         self.conn = None
+        self._name_dirs_cache: dict[str, str] | None = None
+        self._heads_cache: dict[tuple[str, str], str] = {}
 
     # ---------- журнал ----------
 
@@ -358,24 +360,29 @@ class Builder:
                 state.finish_build(self.conn, self.build_id, "failed", now(), manifest or None)
             raise
 
+    def _name_dirs(self) -> dict[str, str]:
+        if self._name_dirs_cache is None:
+            names: dict[str, str] = {}
+            for d in sources.repo_dirs(self.farm):
+                for n in sources.makefile_packages(self.farm.repo / d / "Makefile") or [d]:
+                    names.setdefault(n, d)
+            self._name_dirs_cache = names
+        return self._name_dirs_cache
+
     def _source_of(self, name: str) -> tuple[str, str]:
-        if name.startswith("halo"):
-            # halo-pronto собирается из своей ветки/пина, заданных в его Makefile
-            mk = "halo-pronto/Makefile" if name == "halo-pronto" else "halo.mk"
-            halo = (self.farm.repo / mk).read_text()
-            pinned = re.search(r"^HALO_PINNED\??\s*:?=\s*([0-9a-f]{40})", halo, re.M)
-            branch = re.search(r"^HALO_BRANCH\??\s*:?=\s*(\S+)", halo, re.M)
-            return (branch.group(1) if branch else ""), (pinned.group(1) if pinned else "")
-        if name in ("horizon-uc", "zenith-uc"):
-            mk = (self.farm.repo / "horizon-uc/Makefile").read_text()
-            pinned = re.search(r"^HORIZON_UC_PINNED\??\s*:?=\s*([0-9a-f]{40})", mk, re.M)
-            branch = re.search(r"^HORIZON_UC_BRANCH\??\s*:?=\s*(\S+)", mk, re.M)
-            return (branch.group(1) if branch else ""), (pinned.group(1) if pinned else "")
-        if name == "aurora-uc":
-            mk = (self.farm.repo / "aurora-uc/Makefile").read_text()
-            pinned = re.search(r"^PKG_SOURCE_VERSION:=([0-9a-f]{40})", mk, re.M)
-            return "", (pinned.group(1) if pinned else "")
-        return "", ""
+        """Ветка и реально собранный коммит: голова ветки, иначе запасной пин."""
+        d = self._name_dirs().get(name, name)
+        ref = sources.ref_of(self.farm, d)
+        branch = ref.get("branch") or ""
+        commit = ""
+        if branch and ref.get("url"):
+            key = (ref["url"], branch)
+            if key not in self._heads_cache:
+                self._heads_cache[key] = sources.remote_head(ref["url"], branch)
+            commit = self._heads_cache[key]
+        if not commit:
+            commit = ref.get("pin") or ""
+        return branch, commit
 
 
 def _git(repo: Path, *args: str) -> str:

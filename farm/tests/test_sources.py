@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from farm import sources
 
@@ -87,6 +88,26 @@ class SourcesTest(unittest.TestCase):
         text = (self.farm.repo / "mod" / "Makefile").read_text()
         self.assertEqual(sources.shared_includes(text), ["halo.mk"])
         self.assertEqual(sources.shared_includes("PKG_NAME:=x\n"), [])
+
+    def test_ref_of_halo(self):
+        ref = sources.ref_of(self.farm, "mod")
+        self.assertEqual(ref["branch"], "split")
+        self.assertEqual(ref["pin"], "12f3f2f316bddbc0b8da26e8704b1338b1b777a0")
+        self.assertIn("donyx", ref["url"])
+
+    def test_ref_of_aurora_and_pinned(self):
+        self.assertEqual(sources.ref_of(self.farm, "aur")["branch"], "vue3")
+        self.assertEqual(sources.ref_of(self.farm, "own")["branch"], "")
+        self.assertEqual(sources.ref_of(self.farm, "own")["pin"], "30cc82fb43941e43becec0d6fd88428118920d8c")
+
+    def test_remote_head(self):
+        ok = SimpleNamespace(returncode=0, stdout="a" * 40 + "\trefs/heads/split\n")
+        with mock.patch.object(sources.subprocess, "run", return_value=ok):
+            self.assertEqual(sources.remote_head("git@x:y.git", "split"), "a" * 40)
+        bad = SimpleNamespace(returncode=128, stdout="")
+        with mock.patch.object(sources.subprocess, "run", return_value=bad):
+            self.assertEqual(sources.remote_head("git@x:y.git", "split"), "")
+        self.assertEqual(sources.remote_head("", "split"), "")
 
     def test_changed_paths(self):
         repo = self.farm.repo
