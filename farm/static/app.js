@@ -173,6 +173,12 @@ function renderBuilds() {
 
 function renderControls() {
   const running = state.builds.some((b) => b.status === "running");
+  const active = state.builds.find((b) => b.status === "running" && b.flavor === flavor)
+    || state.builds.find((b) => b.status === "running");
+  const log = $("#buildlog");
+  log.disabled = !active;
+  log.dataset.build = active ? active.id : "";
+  log.title = active ? `живой лог сборки #${active.id}` : "нет идущей сборки";
   $("#stop").disabled = !running;
   $("#build").disabled = running;
   $("#stop").title = running ? "" : "нет идущей сборки";
@@ -481,6 +487,10 @@ $("#pfilters").querySelectorAll("button").forEach((b) =>
 $("#pull").addEventListener("click", pull);
 $("#build").addEventListener("click", () => startBuild(true));
 $("#rebuild").addEventListener("click", () => startBuild(true, [...checked]));
+$("#buildlog").addEventListener("click", () => {
+  const id = $("#buildlog").dataset.build;
+  if (id) openLog(id);
+});
 $("#stop").addEventListener("click", stopBuild);
 $("#upback").addEventListener("click", () => { chosen = null; renderPackages(); renderUpstream(); });
 $("#logclose").addEventListener("click", () => { clearInterval(logTimer); $("#logdlg").close(); });
