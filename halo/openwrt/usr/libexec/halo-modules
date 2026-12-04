@@ -12,8 +12,9 @@
 #    веб-сервера модулей (/etc/lighttpd/halo.d) — строкой include в шаблоне aurora (aurora при
 #    обновлении её стирает — следующий вызов вернёт). --detach-aurora — убрать и то и другое
 #    (удаление halo-preview).
-# 3. alpha (horizon-uc): схемы модулей ($module, у halo-mod-* они лежат в прод-каталоге
-#    /usr/share/horizont/schema) — ссылками в /usr/share/horizon/schema, откуда их читает
+# 3. alpha (horizon-uc): схемы и разделы сводки модулей (у halo-mod-* они лежат в
+#    прод-каталогах /usr/share/horizont/schema и /usr/share/horizont/script/dashboard.d) —
+#    ссылками в /usr/share/horizon/schema и /usr/share/horizon/dashboard, откуда их читает
 #    horizon и отдаёт веб; при установке/удалении модуля ссылки добавляются/убираются.
 #
 # При сборке образа — с IPKG_INSTROOT (корень образа).
@@ -93,6 +94,28 @@ if [ -d "$R$HSD" ] && [ -d "$R$PSD" ]; then
 		case "$t" in
 			"$PSD"/*) [ -e "$R$t" ] || rm -f "$l" ;;
 		esac
+	done
+fi
+
+# --- alpha (horizon-uc scgi): разделы сводки модулей — halo-mod-* ставят их в прод-каталог
+# /usr/share/horizont/script/dashboard.d (dashboard.d/0160-load.uc и т.п.), а сводку в
+# горизонте собирает class.dashboard из /usr/share/horizon/dashboard — ссылками туда;
+# свой раздел пакета horizon-uc (обычный файл) не трогаем, ссылку удалённого модуля убираем
+HDR=/usr/share/horizon/dashboard
+PDR=/usr/share/horizont/script/dashboard.d
+if [ -d "$R$HDR" ] && [ -d "$R$PDR" ]; then
+	for f in "$R$PDR"/*.uc; do
+		[ -f "$f" ] || continue
+		n="${f##*/}"
+		dst="$R$HDR/$n"
+		[ -e "$dst" ] && [ ! -L "$dst" ] && continue
+		[ "$(readlink "$dst" 2>/dev/null)" = "$PDR/$n" ] && continue
+		ln -sfn "$PDR/$n" "$dst"
+	done
+	for l in "$R$HDR"/*.uc; do
+		[ -L "$l" ] || continue
+		t=$(readlink "$l")
+		case "$t" in "$PDR"/*) [ -e "$R$t" ] || rm -f "$l" ;; esac
 	done
 fi
 
