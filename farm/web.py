@@ -817,19 +817,23 @@ def _package_baselines(conn, flavor_name: str) -> dict[str, dict]:
     """Пакет → манифест последней успешной сборки, в которой он был.
 
     Для точечных сборок это разные сборки: иначе пакеты, не попавшие в
-    последнюю, никогда бы не считались устаревшими.
+    последнюю, никогда бы не считались устаревшими. Если у flavor своих
+    сборок нет, берётся сборка другого flavor: исходный код пакета общий,
+    отличается только бренд.
     """
     rows = conn.execute(
-        """select p.name as name, max(p.build_id) as build_id
+        """select p.name as name,
+                  max(case when b.flavor = ? then p.build_id end) as own_id,
+                  max(p.build_id) as any_id
            from packages p join builds b on b.id = p.build_id
-           where b.flavor = ? and b.status = 'ok'
+           where b.status = 'ok'
            group by p.name""",
         (flavor_name,),
     ).fetchall()
     manifests: dict[int, dict] = {}
     out: dict[str, dict] = {}
     for row in rows:
-        build_id = row["build_id"]
+        build_id = row["own_id"] or row["any_id"]
         if build_id not in manifests:
             found = conn.execute("select manifest from builds where id=?", (build_id,)).fetchone()
             try:
