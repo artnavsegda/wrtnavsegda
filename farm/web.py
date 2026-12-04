@@ -300,6 +300,7 @@ class App:
             stale_memo[name] = reason
             return reason
         stages = _progress(farm, dict(last), len(farm.packages(flavor))) if last else None
+        phase = _build_phase(farm, dict(last)) if last and last["status"] == "running" else ""
         done_all = last is not None and last["status"] == "ok"
 
         def state_of(name: str) -> str:
@@ -357,7 +358,7 @@ class App:
             last_lines = self.payload_pkg_log(last["id"], cur_dir, 1)["lines"]
             current = {"dir": cur_dir, "last": last_lines[-1].strip() if last_lines else ""}
         return {"feed": flavor.feed, "packages": rows, "build": build, "current": current,
-                "last_status": last["status"] if last else None,
+                "phase": phase, "last_status": last["status"] if last else None,
                 "plan": {"total": len(farm.packages(flavor)), "running": stages is not None,
                          "current": 0 if not stages else 1,
                          "dir": stages["current"] if stages else ""}}
@@ -883,6 +884,22 @@ def _stale_reason(
         if hits:
             return "в репозитории изменения: " + ", ".join(sorted(hits)[:3])
     return ""
+
+
+def _build_phase(farm, build: dict) -> str:
+    """Фаза идущей сборки по её build.log: build → publish → done."""
+    path = farm.builds_dir / str(build["id"]) / "build.log"
+    if not path.exists():
+        return ""
+    try:
+        lines = path.read_text(errors="replace").splitlines()[-300:]
+    except OSError:
+        return ""
+    if any("опубликовано в" in line for line in lines):
+        return "done"
+    if any("собрано" in line and "манифест" in line for line in lines):
+        return "publish"
+    return "build"
 
 
 def _progress(farm, build: dict, total_dirs: int) -> dict | None:

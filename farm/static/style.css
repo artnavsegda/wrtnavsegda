@@ -250,3 +250,5 @@ dialog .blockhead{padding:14px 16px;margin:0;border-bottom:1px solid var(--line)
 .check.warn .t{color:#B45309}
 .check small{display:block;color:var(--mut);font-size:10px;margin-top:2px}
 @media (max-width:900px){.prov{grid-template-columns:1fr}}
+
+.st.warn .spin{border-color:#FDE68A;border-top-color:var(--amber)}

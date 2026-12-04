@@ -283,6 +283,13 @@ async function loadPackages(force = false) {
 function renderPackages() {
   if (!pkgData) return;
   const running = state.builds.some((b) => b.status === "running");
+  const phase = pkgData.phase || "";
+  const active = phase === "build" || phase === "publish";
+  const pubphase = $("#pubphase");
+  if (pubphase) {
+    pubphase.style.display = phase === "publish" ? "" : "none";
+    pubphase.innerHTML = phase === "publish" ? `<span class="spin"></span>публикация в фид…` : "";
+  }
   const q = query.trim().toLowerCase();
   const rowsData = pkgData.packages.filter((p) => {
     if (q && !p.name.toLowerCase().includes(q)) return false;
@@ -309,7 +316,13 @@ function renderPackages() {
           ? `<span class="st ok" title="в фиде то, что собрано">собрано</span>`
           : `<span class="st mut" title="пакет есть в фиде, ферма его ещё не собирала">в фиде</span>`;
       } else if (p.status === "обновится") {
-        state = `<span class="st warn" title="собрано, но в фид не попало — публикации не было">не опубликовано</span>`;
+        if (phase === "publish") {
+          state = `<span class="st warn" title="идёт публикация в фид"><span class="spin"></span>публикуется</span>`;
+        } else if (active) {
+          state = `<span class="st warn" title="сборка идёт; публикация — после её завершения"><span class="spin"></span>не опубликовано</span>`;
+        } else {
+          state = `<span class="st warn" title="собрано, но в фид не попало — публикации не было">не опубликовано</span>`;
+        }
       } else if (p.status === "новый") {
         state = `<span class="st warn" title="есть в сборке, нет в фиде">новый</span>`;
       } else if (p.status === "не в фиде") {

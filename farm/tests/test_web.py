@@ -60,6 +60,25 @@ class ProgressTest(unittest.TestCase):
             self.assertIsNone(web._progress(farm, {"id": 99}, 15))
 
 
+class BuildPhaseTest(unittest.TestCase):
+    def test_phase_from_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            farm = SimpleNamespace(builds_dir=Path(d))
+            (Path(d) / "5").mkdir()
+            log = Path(d) / "5" / "build.log"
+
+            self.assertEqual(web._build_phase(farm, {"id": 5}), "")
+            log.write_text("[10:00:00] [1/1] halo\n")
+            self.assertEqual(web._build_phase(farm, {"id": 5}), "build")
+            log.write_text("[10:00:00] [1/1] halo\n[10:01:00] собрано 1 пакетов; манифест /x\n")
+            self.assertEqual(web._build_phase(farm, {"id": 5}), "publish")
+            log.write_text(
+                "[10:00:00] [1/1] halo\n[10:01:00] собрано 1 пакетов; манифест /x\n"
+                "[10:01:01] опубликовано в /var/www/html/opkg/halo\n"
+            )
+            self.assertEqual(web._build_phase(farm, {"id": 5}), "done")
+
+
 class PlanTest(unittest.TestCase):
     def setUp(self):
         self.farm = config.load()
