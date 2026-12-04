@@ -56,7 +56,8 @@ define Package/$(PKG_NAME)/install
 	# общие с halo файлы — из ../halo (одна правка на оба пакета), свой только шаблон lighttpd
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/lighttpd $(1)/etc/board.d $(1)/etc/ssl
 	$(INSTALL_BIN) ../halo/openwrt/etc/init.d/lighttpd $(1)/etc/init.d/lighttpd
-	$(INSTALL_DATA) ../halo/openwrt/etc/lighttpd/envs.sh $(1)/etc/lighttpd/envs.sh
+	# envs.sh lighttpd запускает через include_shell — файл должен быть исполняемым
+	$(INSTALL_BIN) ../halo/openwrt/etc/lighttpd/envs.sh $(1)/etc/lighttpd/envs.sh
 	$(INSTALL_DATA) ./openwrt/etc/lighttpd/template.conf $(1)/etc/lighttpd/template.conf
 	$(INSTALL_DATA) ../halo/openwrt/etc/board.d/99-lighttpd $(1)/etc/board.d/99-lighttpd
 
