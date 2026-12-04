@@ -453,10 +453,10 @@ function toast(text, error = false) {
 async function pull() {
   const btn = $("#pull");
   btn.disabled = true;
-  toast("git pull…");
+  toast("обновляю git…");
   try {
     const r = await api("/api/pull", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    toast(r.output.split("\n")[0] || "готово", !r.ok);
+    toast(r.output.split("\n")[0] || "git обновлён", !r.ok);
     lastSig = null;
     await loadState();
     loadConfig();
