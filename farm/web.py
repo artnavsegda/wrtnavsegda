@@ -767,9 +767,11 @@ def _stale_reason(
 ) -> str:
     """Почему пакет надо пересобрать: пин источника или файлы в репозитории."""
     if built:
-        old = str(built.get("source_commit") or "")[:40]
-        new = str((current or {}).get("commit_full") or "")[:40]
-        if old and new and old != new:
+        old = str(built.get("source_commit") or "").lower()[:40]
+        new = str((current or {}).get("commit_full") or "").lower()[:40]
+        # В старых сборках коммит мог сохраниться коротким (7 символов).
+        same = bool(old and new) and (old == new or old.startswith(new) or new.startswith(old))
+        if old and new and not same:
             repo = (current or {}).get("repo") or "источник"
             return f"источник {repo} обновился: {old[:7]} → {new[:7]}"
     if changed and directory:

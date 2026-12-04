@@ -102,6 +102,17 @@ class StaleReasonTest(unittest.TestCase):
         self.assertIn("источник split", reason)
         self.assertIn("aaaaaaa", reason)
 
+    def test_short_commit_is_the_same_commit(self):
+        built = {"source_commit": self.CURRENT["commit_full"][:7]}
+        self.assertEqual(
+            web._stale_reason("halo", "halo", built, self.CURRENT, {"farm/web.py"}), ""
+        )
+
+    def test_short_commit_differs(self):
+        built = {"source_commit": "ccccccc"}
+        reason = web._stale_reason("halo", "halo", built, self.CURRENT, {"farm/web.py"})
+        self.assertIn("ccccccc", reason)
+
     def test_directory_changed(self):
         built = {"source_commit": self.CURRENT["commit_full"]}
         reason = web._stale_reason(
