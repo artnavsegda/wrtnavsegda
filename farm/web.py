@@ -324,7 +324,7 @@ class App:
             rows.append({**p, "status": status, "build_version": b["version"] if b else "",
                          "build_state": state_of(p["name"]), "dir": d,
                          "stale": stale_of(p["name"], d),
-                         "source": sources.get(p["name"], {})})
+                         "source": source_view(p["name"], d)})
         for name, b in sorted(build_pkgs.items(), key=lambda kv: (plan.get(kv[0], (999, ""))[0], kv[0])):
             seen.add(name)
             d = plan.get(name, (0, ""))[1]

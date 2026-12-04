@@ -26,7 +26,7 @@ def makefile_packages(path: Path) -> list[str]:
 
 def _pin(text: str, prefix: str) -> tuple[str, str]:
     b = re.search(rf"^{prefix}_BRANCH\??\s*:?=\s*(\S+)", text, re.M)
-    h = re.search(rf"^{prefix}_PINNED\s*:?=\s*([0-9a-f]{{7,40}})", text, re.M)
+    h = re.search(rf"^{prefix}_PINNED\??\s*:?=\s*([0-9a-f]{{7,40}})", text, re.M)
     return (b.group(1) if b else ""), (h.group(1) if h else "")
 
 

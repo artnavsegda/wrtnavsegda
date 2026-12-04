@@ -89,6 +89,10 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(sources.shared_includes(text), ["halo.mk"])
         self.assertEqual(sources.shared_includes("PKG_NAME:=x\n"), [])
 
+    def test_pin_accepts_question_and_colon(self):
+        self.assertEqual(sources._pin("HALO_PINNED?=1234567\n", "HALO")[1], "1234567")
+        self.assertEqual(sources._pin("HALO_PINNED:=7654321\n", "HALO")[1], "7654321")
+
     def test_ref_of_halo(self):
         ref = sources.ref_of(self.farm, "mod")
         self.assertEqual(ref["branch"], "split")
