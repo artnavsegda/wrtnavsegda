@@ -5,8 +5,8 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-
 from types import SimpleNamespace
+from unittest import mock
 
 from farm import config, web
 
@@ -85,6 +85,36 @@ class PlanTest(unittest.TestCase):
         plan = web._plan(self.farm, flavor)
         for name, (idx, d) in plan.items():
             self.assertEqual(dirs[idx], d)
+
+
+class PackagesMergeTest(unittest.TestCase):
+    def test_planned_package_is_not_duplicated(self):
+        """Пакет из плана, которого нет в фиде и сборке, показывается один раз."""
+        flavor = SimpleNamespace(name="irz", feed="halo", packages=Path("/nonexistent"))
+        farm = SimpleNamespace(
+            repo=Path("/nonexistent"),
+            publish_root=Path("/nonexistent"),
+            state_dir=Path("/nonexistent"),
+            flavor=lambda _name: flavor,
+            packages=lambda _flavor: ["halo-pronto"],
+        )
+
+        def fake_makefile_packages(path: Path):
+            return ["halo-pronto"] if "halo-pronto" in str(path) else ["other"]
+
+        with mock.patch.object(web.config, "load", return_value=farm), \
+             mock.patch.object(web.state, "connect", return_value=object()), \
+             mock.patch.object(web.state, "last_build", return_value=None), \
+             mock.patch.object(web, "_feed_index", return_value=[]), \
+             mock.patch.object(web, "source_map", return_value={}), \
+             mock.patch.object(web, "repo_dirs", return_value=["halo-pronto", "other"]), \
+             mock.patch.object(web, "makefile_packages", side_effect=fake_makefile_packages):
+            rows = web.App("127.0.0.1", 0).payload_packages("irz")["packages"]
+
+        names = [r["name"] for r in rows]
+        self.assertEqual(names.count("halo-pronto"), 1, names)
+        self.assertEqual(names.count("other"), 1, names)
+        self.assertEqual(rows[0]["status"], "не в фиде")
 
 
 if __name__ == "__main__":

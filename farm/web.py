@@ -257,6 +257,7 @@ class App:
         for name in sorted(plan, key=lambda n: (plan[n][0], n)):
             if name in seen:
                 continue
+            seen.add(name)
             rows.append({"name": name, "version": "", "arch": "", "depends": "", "size": 0,
                          "status": "не в фиде", "build_version": "", "build_state": state_of(name),
                          "dir": plan[name][1], "source": sources.get(name, {})})
