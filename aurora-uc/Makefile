@@ -2,10 +2,11 @@ include $(TOPDIR)/rules.mk
 -include ../fw-version.mk
 
 PKG_NAME:=aurora-uc
-# в irzos-feeds версия и номер выпуска — как у остальных пакетов (fw-version.mk),
-# вне его (локальный фид) — постоянные
+# в irzos-feeds версия и номер выпуска — как у остальных пакетов (fw-version.mk);
+# локальный фид (ферма, alpha) — номер выпуска от фермы (HALO_RELEASE, UTC), иначе
+# пересборка не попадёт в фид: opkg не увидит версию и публикация отклонит ту же
 PKG_VERSION:=$(if $(FW_MAJOR),$(FW_MAJOR).$(FW_MINOR),0.1)
-PKG_RELEASE:=$(if $(FW_MAJOR),$(call calc_pkg_release,$(CURDIR),OSS),1)
+PKG_RELEASE:=$(if $(FW_MAJOR),$(call calc_pkg_release,$(CURDIR),OSS),$(or $(HALO_RELEASE),1))
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=git@github.com:artnavsegda/aurora.git

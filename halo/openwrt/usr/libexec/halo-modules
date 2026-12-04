@@ -12,6 +12,9 @@
 #    веб-сервера модулей (/etc/lighttpd/halo.d) — строкой include в шаблоне aurora (aurora при
 #    обновлении её стирает — следующий вызов вернёт). --detach-aurora — убрать и то и другое
 #    (удаление halo-preview).
+# 3. alpha (horizon-uc): схемы модулей ($module, у halo-mod-* они лежат в прод-каталоге
+#    /usr/share/horizont/schema) — ссылками в /usr/share/horizon/schema, откуда их читает
+#    horizon и отдаёт веб; при установке/удалении модуля ссылки добавляются/убираются.
 #
 # При сборке образа — с IPKG_INSTROOT (корень образа).
 
@@ -68,6 +71,29 @@ if [ -d "$D" ]; then
 			if [ -f "$dir/style.css" ]; then echo "css(\"./$key/style.css\");"; fi
 		done
 	} > "$tmp" && gzip -9 -n -c "$tmp" > "$tmp.gz" && mv -f "$tmp.gz" "$D/manifest.js"
+fi
+
+# --- alpha (horizon-uc): схемы модулей ($module) — ссылками из прод-каталога
+# /usr/share/horizont/schema в каталог horizon-uc /usr/share/horizon/schema: оттуда их
+# отдаёт веб (schema в корне документов) и читает horizon (inotify подхватит ссылку);
+# при удалении модуля ссылка убирается
+HSD=/usr/share/horizon/schema
+PSD=/usr/share/horizont/schema
+if [ -d "$R$HSD" ] && [ -d "$R$PSD" ]; then
+	find "$R$PSD" -type f -name '*.json' 2>/dev/null | while read -r f; do
+		grep -q '"\$module"' "$f" || continue
+		rel="${f#$R$PSD/}"
+		dst="$R$HSD/$rel"
+		[ "$(readlink "$dst" 2>/dev/null)" = "$PSD/$rel" ] && continue
+		mkdir -p "$(dirname "$dst")"
+		ln -sfn "$PSD/$rel" "$dst"
+	done
+	find "$R$HSD" -type l 2>/dev/null | while read -r l; do
+		t=$(readlink "$l")
+		case "$t" in
+			"$PSD"/*) [ -e "$R$t" ] || rm -f "$l" ;;
+		esac
+	done
 fi
 
 # --- служба метрик (halo-metrics или halo-metrics-collectd): перечитать сборщики модулей

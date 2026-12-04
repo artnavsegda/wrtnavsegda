@@ -2,15 +2,29 @@ include $(TOPDIR)/rules.mk
 -include ../fw-version.mk
 
 PKG_NAME:=horizon-uc
-# в irzos-feeds версия и номер выпуска — как у остальных пакетов (fw-version.mk),
-# вне его (локальный фид) — постоянные
+# в irzos-feeds версия и номер выпуска — как у остальных пакетов (fw-version.mk);
+# локальный фид (ферма, alpha) — rolling: номер выпуска от фермы (HALO_RELEASE, UTC),
+# иначе opkg не увидит пересборку и публикация отклонит ту же версию
 PKG_VERSION:=$(if $(FW_MAJOR),$(FW_MAJOR).$(FW_MINOR),0.1)
-PKG_RELEASE:=$(if $(FW_MAJOR),$(call calc_pkg_release,$(CURDIR),OSS),1)
+PKG_RELEASE:=$(if $(FW_MAJOR),$(call calc_pkg_release,$(CURDIR),OSS),$(or $(HALO_RELEASE),1))
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=git@github.com:artnavsegda/horizon-uc.git
 PKG_SOURCE_SUBDIR:=$(PKG_NAME)-$(PKG_VERSION)
-PKG_SOURCE_VERSION:=30cc82fb43941e43becec0d6fd88428118920d8c
+# коммит: сборка прошивки — закреплённый HORIZON_UC_PINNED (воспроизводимость);
+# локальный фид — последний коммит ветки HORIZON_UC_BRANCH (нет доступа — пин)
+HORIZON_UC_PINNED:=30cc82fb43941e43becec0d6fd88428118920d8c
+HORIZON_UC_BRANCH?=main
+ifneq ($(FW_MAJOR),)
+  HORIZON_UC_COMMIT:=$(HORIZON_UC_PINNED)
+else
+  HORIZON_UC_COMMIT:=$(shell git ls-remote $(PKG_SOURCE_URL) refs/heads/$(HORIZON_UC_BRANCH) 2>/dev/null | cut -f1)
+  ifeq ($(HORIZON_UC_COMMIT),)
+    $(warning horizon-uc: no access to $(PKG_SOURCE_URL) ($(HORIZON_UC_BRANCH)), using the pinned commit)
+    HORIZON_UC_COMMIT:=$(HORIZON_UC_PINNED)
+  endif
+endif
+PKG_SOURCE_VERSION:=$(HORIZON_UC_COMMIT)
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-$(PKG_SOURCE_VERSION).tar.gz
 # PKG_MIRROR_HASH не задаём: с ним OpenWrt сначала ищет наш тарбол на
 # зеркалах (sources.openwrt.org и т.п.) и теряет минуты на 404; исходник — git.
