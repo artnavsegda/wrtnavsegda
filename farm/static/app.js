@@ -89,7 +89,9 @@ function render() {
     lastFlavor = flavor;
     loadPackages(true);
     loadConfig();
-  } else if (state.builds.some((b) => b.status === "running")) {
+  } else {
+    // render() вызывается только при изменении состояния, поэтому список
+    // пакетов обновляем и после завершения сборки, а не только пока она идёт.
     loadPackages(false);
   }
 }
