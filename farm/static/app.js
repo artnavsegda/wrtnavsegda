@@ -456,10 +456,15 @@ async function pull() {
   toast("обновляю git…");
   try {
     const r = await api("/api/pull", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    toast(r.output.split("\n")[0] || "git обновлён", !r.ok);
     lastSig = null;
     await loadState();
+    await loadPackages(true);
     loadConfig();
+    const stale = [...new Set((pkgData && pkgData.packages || []).filter((p) => p.stale).map((p) => p.name))];
+    const msg = stale.length
+      ? `обновлено · ${stale.length} пакетов с новым кодом`
+      : "обновлено · нового кода нет";
+    toast(r.ok ? msg : (r.output.split("\n")[0] || "git не обновился"), !r.ok);
   } catch (e) {
     toast(e.message, true);
   } finally {

@@ -87,6 +87,26 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(dirs[idx], d)
 
 
+class PullRefreshTest(unittest.TestCase):
+    def test_pull_clears_cache_and_warms_sources(self):
+        app = web.App("127.0.0.1", 0)
+        app._heads[("old", "branch")] = (0.0, "deadbeef")
+        proc = SimpleNamespace(returncode=0, stdout="ok", stderr="")
+        with mock.patch.object(web.subprocess, "run", return_value=proc), \
+             mock.patch.object(web, "repo_dirs", return_value=["halo"]), \
+             mock.patch.object(web, "ref_of", return_value={"url": "git@x:y.git", "branch": "split"}), \
+             mock.patch.object(web.repos, "ensure") as ensure, \
+             mock.patch.object(web.App, "_branch_head", autospec=True) as head:
+            out = app.action_pull()
+
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["branches"], 1)
+        self.assertEqual(out["sources"], 1)
+        self.assertEqual(app._heads, {})
+        head.assert_called()
+        ensure.assert_called_once()
+
+
 class StaleReasonTest(unittest.TestCase):
     CURRENT = {"repo": "split", "commit_full": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
 

@@ -15,6 +15,7 @@ import threading
 import sys
 from datetime import datetime
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -392,7 +393,43 @@ class App:
             [sys.executable, str(PROJECT / "main.py"), "pull"],
             capture_output=True, text=True, timeout=180,
         )
-        return {"ok": proc.returncode == 0, "output": (proc.stdout + proc.stderr).strip()}
+        farm = config.load()
+        # Кнопка «обновить всё»: после pull пересчитываем головы веток и
+        # обновляем bare-кэши, иначе статусы «устарело» живут по старому кэшу.
+        self._heads.clear()
+        refs: list[tuple[str, str]] = []
+        urls: list[str] = []
+        for d in repo_dirs(farm):
+            ref = ref_of(farm, d)
+            url = str(ref.get("url") or "")
+            branch = str(ref.get("branch") or "")
+            if url and branch:
+                refs.append((url, branch))
+            if url and url not in urls:
+                urls.append(url)
+
+        def warm_branch(item: tuple[str, str]) -> None:
+            try:
+                self._branch_head(*item)
+            except Exception:  # noqa: BLE001 — голова не обязана обновиться
+                pass
+
+        def warm_repo(url: str) -> None:
+            try:
+                repos.ensure(farm, url, ttl=0)
+            except Exception:  # noqa: BLE001
+                pass
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(warm_branch, sorted(set(refs))))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(warm_repo, urls))
+        return {
+            "ok": proc.returncode == 0,
+            "output": (proc.stdout + proc.stderr).strip(),
+            "branches": len(set(refs)),
+            "sources": len(urls),
+        }
 
     def action_build(self, body: dict) -> dict:
         farm = config.load()
