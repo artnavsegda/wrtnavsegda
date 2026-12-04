@@ -80,8 +80,8 @@ def collect(
     head = ref or _git(farm.repo, "rev-parse", "HEAD")
     branch = _git(farm.repo, "rev-parse", "--abbrev-ref", "HEAD")
     halo = _git(farm.repo, "show", f"{head}:halo.mk")
-    pinned = re.search(r"^HALO_PINNED:=([0-9a-f]{40})", halo, re.M)
-    hbranch = re.search(r"^HALO_BRANCH\?=(\S+)", halo, re.M)
+    pinned = re.search(r"^HALO_PINNED\??=([0-9a-f]{40})", halo, re.M)
+    hbranch = re.search(r"^HALO_BRANCH\??=(\S+)", halo, re.M)
 
     bb: dict = {}
     try:

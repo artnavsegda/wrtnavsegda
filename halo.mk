@@ -1,8 +1,10 @@
-# Общее для пакетов Halo (halo, halo-preview) и его модулей (halo-mod-*): подключается в их
-# Makefile после rules.mk и fw-version.mk, до package.mk.
+# Общее для пакетов Halo (halo, halo-preview, halo-pronto) и его модулей (halo-mod-*):
+# подключается в их Makefile после rules.mk и fw-version.mk, до package.mk.
 #
-# Исходник — один репозиторий и один коммит (donyx, ветка split — прод-протокол horizont):
-# модули собираются под общий рантайм (Svelte и @halo/ui) именно этой сборки Halo.
+# Исходник — один репозиторий (donyx): halo и модули — ветка split (прод-протокол horizont,
+# один коммит; модули собираются под общий рантайм Svelte и @halo/ui именно этой сборки Halo),
+# halo-pronto — ветка pronto (протокол horizon-uc) со своими HALO_BRANCH/HALO_PINNED,
+# заданными до include.
 # Какой коммит:
 #   HALO_COMMIT=<хеш> make …   — этот;
 #   сборка прошивки (FW_MAJOR) — закреплённый HALO_PINNED (воспроизводимость; новый — здесь);
@@ -16,7 +18,8 @@
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=git@github.com:artnavsegda/donyx.git
-HALO_PINNED:=12f3f2f316bddbc0b8da26e8704b1338b1b777a0
+# пакет может задать свои пин и ветку до include (halo-pronto: ветка pronto)
+HALO_PINNED?=12f3f2f316bddbc0b8da26e8704b1338b1b777a0
 HALO_BRANCH?=split
 ifeq ($(HALO_COMMIT),)
   ifneq ($(FW_MAJOR)$(HALO_SRC),)
@@ -74,6 +77,39 @@ HALO_RUNTIME:=6
 define Halo/Npm
 	cd $(PKG_BUILD_DIR) && npm ci --no-audit --no-fund
 	test "$$$$(node -p "require('$(PKG_BUILD_DIR)/node_modules/svelte/package.json').version")" = "$(HALO_SVELTE)"
+endef
+
+# бренд выбирается при сборке (режим Vite): в сборку попадает только его оформление,
+# check-brand.mjs проверяет, что от другого бренда ничего не осталось
+HALO_BRAND:=$(if $(filter 1,$(DONYX)),donyx,irz)
+
+# сборка Vite: сжатые *.js.gz/*.css.gz — под исходными именами (lighttpd отдаёт .js/.css
+# с Content-Encoding: gzip, шаблон halo), прочие сжатые — обратно
+define Halo/Build
+	cd $(PKG_BUILD_DIR) && npx vite build --mode $(HALO_BRAND) --base $(2) --outDir $(1) --emptyOutDir
+	# рантайм: Halo импортирует Svelte из ./runtime/ (относительно своих assets/)
+	cd $(PKG_BUILD_DIR) && npx vite build -c vite.runtime.config.ts --mode $(HALO_BRAND) --outDir $(1)/runtime --emptyOutDir
+	# проверка бренда — только в исходнике с раздельной сборкой (ветка split donyx)
+	cd $(PKG_BUILD_DIR) && if [ -f scripts/check-brand.mjs ]; then node scripts/check-brand.mjs $(HALO_BRAND) $(1); fi
+	cd $(1) && for f in $$$$(find . -name '*.gz'); do \
+		b=$$$${f%.gz}; \
+		case "$$$$b" in *.js|*.css) mv "$$$$f" "$$$$b" ;; *) gunzip -f "$$$$f" ;; esac; \
+	done
+	# файлы меньше порога сжатия Vite (1 КБ: svelte.js рантайма и т. п.) остались несжатыми,
+	# а lighttpd отдаёт все .js/.css с Content-Encoding: gzip — сжать и их
+	cd $(1) && for f in $$$$(find . -name '*.js' -o -name '*.css'); do \
+		gzip -t "$$$$f" 2>/dev/null || { gzip -9 -n -c "$$$$f" > "$$$$f.tmp" && mv "$$$$f.tmp" "$$$$f"; }; \
+	done
+endef
+
+# общее вариантов Halo: каталоги модулей, утилита манифеста, настройки веб-сервера модулей;
+# $(2) — каталог пакета с openwrt/ и files/ (у halo-pronto общие файлы лежат в ../halo)
+define Halo/InstallCommon
+	$(INSTALL_DIR) $(1)/usr/share/halo/modules/dashboard $(1)/usr/share/halo/script
+	$(INSTALL_DIR) $(1)/usr/libexec
+	$(INSTALL_BIN) $(2)/openwrt/usr/libexec/halo-modules $(1)/usr/libexec/
+	$(INSTALL_DIR) $(1)/etc/lighttpd/halo.d
+	$(INSTALL_DATA) $(2)/files/halo.d/00-halo.conf $(1)/etc/lighttpd/halo.d/
 endef
 
 # сборка модуля modules/<каталог>: *.js.gz/*.css.gz — под исходными именами (lighttpd Halo

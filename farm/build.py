@@ -153,8 +153,8 @@ class Builder:
         head = _git(repo, "rev-parse", "HEAD")
         branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
         halo = (repo / "halo.mk").read_text() if (repo / "halo.mk").exists() else ""
-        pinned = re.search(r"^HALO_PINNED:=([0-9a-f]{40})", halo, re.M)
-        hbranch = re.search(r"^HALO_BRANCH\?=(\S+)", halo, re.M)
+        pinned = re.search(r"^HALO_PINNED\??=([0-9a-f]{40})", halo, re.M)
+        hbranch = re.search(r"^HALO_BRANCH\??=(\S+)", halo, re.M)
         return {
             "repo_head": head,
             "repo_branch": branch,
@@ -360,9 +360,11 @@ class Builder:
 
     def _source_of(self, name: str) -> tuple[str, str]:
         if name.startswith("halo"):
-            halo = (self.farm.repo / "halo.mk").read_text()
-            pinned = re.search(r"^HALO_PINNED:=([0-9a-f]{40})", halo, re.M)
-            branch = re.search(r"^HALO_BRANCH\?=(\S+)", halo, re.M)
+            # halo-pronto собирается из своей ветки/пина, заданных в его Makefile
+            mk = "halo-pronto/Makefile" if name == "halo-pronto" else "halo.mk"
+            halo = (self.farm.repo / mk).read_text()
+            pinned = re.search(r"^HALO_PINNED\??=([0-9a-f]{40})", halo, re.M)
+            branch = re.search(r"^HALO_BRANCH\??=(\S+)", halo, re.M)
             return (branch.group(1) if branch else ""), (pinned.group(1) if pinned else "")
         return "", ""
 

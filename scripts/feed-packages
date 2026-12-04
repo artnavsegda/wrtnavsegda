@@ -25,3 +25,6 @@ opkg-repository
 # horizon-uc: бэкенд и CLI на ucode, Аврора под его протокол (CONFLICTS horizont, zenith, aurora)
 horizon-uc              # horizon-uc, zenith-uc
 aurora-uc
+
+# Halo на протоколе horizon-uc (ветка pronto) — полная замена веба на alpha
+halo-pronto

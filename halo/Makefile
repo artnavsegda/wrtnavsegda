@@ -54,42 +54,10 @@ define Package/$(PKG_NAME)-preview/description
 	WEB (Svelte) at /halo/ alongside aurora
 endef
 
-# бренд выбирается при сборке (режим Vite): в сборку попадает только его оформление,
-# check-brand.mjs проверяет, что от другого бренда ничего не осталось
-HALO_BRAND:=$(if $(filter 1,$(DONYX)),donyx,irz)
-
-# сборка Vite: сжатые *.js.gz/*.css.gz — под исходными именами (lighttpd отдаёт .js/.css
-# с Content-Encoding: gzip, шаблон aurora), прочие сжатые — обратно
-define Halo/Build
-	cd $(PKG_BUILD_DIR) && npx vite build --mode $(HALO_BRAND) --base $(2) --outDir $(1) --emptyOutDir
-	# рантайм: Halo импортирует Svelte из ./runtime/ (относительно своих assets/)
-	cd $(PKG_BUILD_DIR) && npx vite build -c vite.runtime.config.ts --mode $(HALO_BRAND) --outDir $(1)/runtime --emptyOutDir
-	# проверка бренда — только в исходнике с раздельной сборкой (ветка split donyx)
-	cd $(PKG_BUILD_DIR) && if [ -f scripts/check-brand.mjs ]; then node scripts/check-brand.mjs $(HALO_BRAND) $(1); fi
-	cd $(1) && for f in $$$$(find . -name '*.gz'); do \
-		b=$$$${f%.gz}; \
-		case "$$$$b" in *.js|*.css) mv "$$$$f" "$$$$b" ;; *) gunzip -f "$$$$f" ;; esac; \
-	done
-	# файлы меньше порога сжатия Vite (1 КБ: svelte.js рантайма и т. п.) остались несжатыми,
-	# а lighttpd отдаёт все .js/.css с Content-Encoding: gzip — сжать и их
-	cd $(1) && for f in $$$$(find . -name '*.js' -o -name '*.css'); do \
-		gzip -t "$$$$f" 2>/dev/null || { gzip -9 -n -c "$$$$f" > "$$$$f.tmp" && mv "$$$$f.tmp" "$$$$f"; }; \
-	done
-endef
-
 define Build/Compile
 	$(call Halo/Npm)
 	$(call Halo/Build,$(PKG_BUILD_DIR)/pkg-files,/)
 	$(call Halo/Build,$(PKG_BUILD_DIR)/pkg-files-preview,/halo/)
-endef
-
-# общее обоих вариантов: каталоги модулей, утилита манифеста, настройки веб-сервера модулей
-define Halo/InstallCommon
-	$(INSTALL_DIR) $(1)/usr/share/halo/modules/dashboard $(1)/usr/share/halo/script
-	$(INSTALL_DIR) $(1)/usr/libexec
-	$(INSTALL_BIN) ./openwrt/usr/libexec/halo-modules $(1)/usr/libexec/
-	$(INSTALL_DIR) $(1)/etc/lighttpd/halo.d
-	$(INSTALL_DATA) ./files/halo.d/00-halo.conf $(1)/etc/lighttpd/halo.d/
 endef
 
 define Package/$(PKG_NAME)/install
@@ -97,7 +65,7 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_DIR) $(1)/usr/share/halo
 	$(LN) -sf /usr/share/horizont/schema $(1)/usr/share/halo/schema
 	$(CP) $(PKG_BUILD_DIR)/pkg-files/* $(1)/usr/share/halo/
-	$(call Halo/InstallCommon,$(1))
+	$(call Halo/InstallCommon,$(1),.)
 
 	$(INSTALL_DIR) $(1)/etc/ssl/
 ifeq ($(DONYX), 1)
@@ -139,7 +107,7 @@ define Package/$(PKG_NAME)-preview/install
 	$(INSTALL_DIR) $(1)/usr/share/aurora/halo
 	$(CP) $(PKG_BUILD_DIR)/pkg-files-preview/* $(1)/usr/share/aurora/halo/
 	$(LN) -sf /usr/share/halo/modules $(1)/usr/share/aurora/halo/modules
-	$(call Halo/InstallCommon,$(1))
+	$(call Halo/InstallCommon,$(1),.)
 endef
 
 # halo-modules: манифест, ссылки на CGI модулей в /usr/share/aurora/script и подключение
