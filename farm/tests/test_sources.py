@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,6 +82,28 @@ class SourcesTest(unittest.TestCase):
         self.assertIn("mod-extra", m)
         self.assertEqual(m["mod"]["repo"], "split")
         self.assertEqual(m["own"]["commit"], "30cc82f")
+
+    def test_shared_includes(self):
+        text = (self.farm.repo / "mod" / "Makefile").read_text()
+        self.assertEqual(sources.shared_includes(text), ["halo.mk"])
+        self.assertEqual(sources.shared_includes("PKG_NAME:=x\n"), [])
+
+    def test_changed_paths(self):
+        repo = self.farm.repo
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        (repo / "a.txt").write_text("1")
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "one"], check=True,
+                       env={**env, **__import__("os").environ})
+        first = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                               capture_output=True, text=True, check=True).stdout.strip()
+        (repo / "a.txt").write_text("2")
+        subprocess.run(["git", "-C", str(repo), "commit", "-qam", "two"], check=True,
+                       env={**env, **__import__("os").environ})
+        self.assertEqual(sources.changed_paths(repo, first), {"a.txt"})
+        self.assertIsNone(sources.changed_paths(repo, "0" * 40))
 
 
 if __name__ == "__main__":

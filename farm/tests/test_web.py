@@ -87,6 +87,46 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(dirs[idx], d)
 
 
+class StaleReasonTest(unittest.TestCase):
+    CURRENT = {"repo": "split", "commit_full": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+
+    def test_unchanged(self):
+        built = {"source_commit": self.CURRENT["commit_full"]}
+        self.assertEqual(
+            web._stale_reason("halo", "halo", built, self.CURRENT, {"farm/web.py"}), ""
+        )
+
+    def test_source_pin_changed(self):
+        built = {"source_commit": "a" * 40}
+        reason = web._stale_reason("halo", "halo", built, self.CURRENT, {"farm/web.py"})
+        self.assertIn("источник split", reason)
+        self.assertIn("aaaaaaa", reason)
+
+    def test_directory_changed(self):
+        built = {"source_commit": self.CURRENT["commit_full"]}
+        reason = web._stale_reason(
+            "halo", "halo", built, self.CURRENT, {"halo/Makefile", "farm/web.py"}
+        )
+        self.assertIn("halo/Makefile", reason)
+
+    def test_shared_include_changed(self):
+        built = {"source_commit": self.CURRENT["commit_full"]}
+        reason = web._stale_reason(
+            "halo-mod-x", "halo-mod-x", built, self.CURRENT, {"halo.mk"}, ("halo.mk",)
+        )
+        self.assertIn("halo.mk", reason)
+
+    def test_unknown_diff_does_not_mark(self):
+        built = {"source_commit": self.CURRENT["commit_full"]}
+        self.assertEqual(web._stale_reason("halo", "halo", built, self.CURRENT, None), "")
+
+    def test_built_without_commit_still_checks_repo(self):
+        reason = web._stale_reason(
+            "aurora", "aurora", {}, {"repo": "vue3"}, {"aurora/Makefile"}
+        )
+        self.assertIn("aurora/Makefile", reason)
+
+
 class PackagesMergeTest(unittest.TestCase):
     def test_planned_package_is_not_duplicated(self):
         """Пакет из плана, которого нет в фиде и сборке, показывается один раз."""
@@ -105,6 +145,7 @@ class PackagesMergeTest(unittest.TestCase):
         with mock.patch.object(web.config, "load", return_value=farm), \
              mock.patch.object(web.state, "connect", return_value=object()), \
              mock.patch.object(web.state, "last_build", return_value=None), \
+             mock.patch.object(web, "_package_baselines", return_value={}), \
              mock.patch.object(web, "_feed_index", return_value=[]), \
              mock.patch.object(web, "source_map", return_value={}), \
              mock.patch.object(web, "repo_dirs", return_value=["halo-pronto", "other"]), \

@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import buildbot, config, opkgcfg, repos, state
-from .sources import makefile_packages, repo_dirs, source_map
+from .sources import changed_paths, makefile_packages, repo_dirs, shared_includes, source_map
 
 STATIC = Path(__file__).resolve().parent / "static"
 PROJECT = Path(__file__).resolve().parent
@@ -223,6 +223,35 @@ class App:
 
         plan = _plan(farm, flavor)
         sources = source_map(farm, flavor)
+        baselines = _package_baselines(conn, flavor.name)
+        try:
+            head_now = _git(farm.repo, "rev-parse", "HEAD")
+        except Exception:  # noqa: BLE001 — без git просто не показываем устаревшие
+            head_now = ""
+        changed_cache: dict[str, set[str] | None] = {}
+        stale_memo: dict[str, str] = {}
+
+        def changed_for(head: str):
+            if head not in changed_cache:
+                changed_cache[head] = changed_paths(farm.repo, head, head_now) if head else None
+            return changed_cache[head]
+
+        def stale_of(name: str, directory: str) -> str:
+            if not directory:
+                return ""
+            if name in stale_memo:
+                return stale_memo[name]
+            base = baselines.get(name) or {}
+            refs = base.get("refs") or {}
+            built = next((p for p in base.get("packages", []) if p.get("name") == name), None)
+            mk = farm.repo / directory / "Makefile"
+            shared = tuple(shared_includes(mk.read_text(errors="replace"))) if mk.exists() else ()
+            reason = _stale_reason(
+                name, directory, built, sources.get(name, {}),
+                changed_for(str(refs.get("repo_head") or "")), shared,
+            )
+            stale_memo[name] = reason
+            return reason
         stages = _progress(farm, dict(last), len(farm.packages(flavor))) if last else None
         done_all = last is not None and last["status"] == "ok"
 
@@ -244,23 +273,28 @@ class App:
         for p in sorted(feed, key=lambda x: (plan.get(x["name"], (999, ""))[0], x["name"])):
             b = build_pkgs.pop(p["name"], None)
             seen.add(p["name"])
+            d = plan.get(p["name"], (0, ""))[1]
             status = "ок" if not b or b["version"] == p["version"] else "обновится"
             rows.append({**p, "status": status, "build_version": b["version"] if b else "",
-                         "build_state": state_of(p["name"]), "dir": plan.get(p["name"], (0, ""))[1],
+                         "build_state": state_of(p["name"]), "dir": d,
+                         "stale": stale_of(p["name"], d),
                          "source": sources.get(p["name"], {})})
         for name, b in sorted(build_pkgs.items(), key=lambda kv: (plan.get(kv[0], (999, ""))[0], kv[0])):
             seen.add(name)
+            d = plan.get(name, (0, ""))[1]
             rows.append({"name": name, "version": "", "arch": b["arch"], "depends": b.get("depends", ""),
                          "size": b.get("size", 0), "status": "новый", "build_version": b["version"],
-                         "build_state": state_of(name), "dir": plan.get(name, (0, ""))[1],
+                         "build_state": state_of(name), "dir": d,
+                         "stale": stale_of(name, d),
                          "source": sources.get(name, {})})
         for name in sorted(plan, key=lambda n: (plan[n][0], n)):
             if name in seen:
                 continue
             seen.add(name)
+            d = plan[name][1]
             rows.append({"name": name, "version": "", "arch": "", "depends": "", "size": 0,
                          "status": "не в фиде", "build_version": "", "build_state": state_of(name),
-                         "dir": plan[name][1], "source": sources.get(name, {})})
+                         "dir": d, "stale": stale_of(name, d), "source": sources.get(name, {})})
         for d in repo_dirs(farm):
             for name in makefile_packages(farm.repo / d / "Makefile") or [d]:
                 if name in seen:
@@ -268,7 +302,7 @@ class App:
                 seen.add(name)
                 rows.append({"name": name, "version": "", "arch": "", "depends": "", "size": 0,
                              "status": "не в сборке", "build_version": "", "build_state": "",
-                             "dir": d, "source": sources.get(name, {})})
+                             "dir": d, "stale": stale_of(name, d), "source": sources.get(name, {})})
         rows.sort(key=lambda r: (plan.get(r["name"], (999, r.get("dir", "")))[0], r["name"]))
         current = None
         if stages and last:
@@ -694,6 +728,61 @@ def _plan(farm, flavor) -> dict[str, tuple[int, str]]:
         for n in names:
             plan[n] = (i, d)
     return plan
+
+
+def _package_baselines(conn, flavor_name: str) -> dict[str, dict]:
+    """Пакет → манифест последней успешной сборки, в которой он был.
+
+    Для точечных сборок это разные сборки: иначе пакеты, не попавшие в
+    последнюю, никогда бы не считались устаревшими.
+    """
+    rows = conn.execute(
+        """select p.name as name, max(p.build_id) as build_id
+           from packages p join builds b on b.id = p.build_id
+           where b.flavor = ? and b.status = 'ok'
+           group by p.name""",
+        (flavor_name,),
+    ).fetchall()
+    manifests: dict[int, dict] = {}
+    out: dict[str, dict] = {}
+    for row in rows:
+        build_id = row["build_id"]
+        if build_id not in manifests:
+            found = conn.execute("select manifest from builds where id=?", (build_id,)).fetchone()
+            try:
+                manifests[build_id] = json.loads(found["manifest"]) if found and found["manifest"] else {}
+            except (TypeError, ValueError):
+                manifests[build_id] = {}
+        out[row["name"]] = manifests[build_id]
+    return out
+
+
+def _stale_reason(
+    name: str,
+    directory: str,
+    built: dict | None,
+    current: dict,
+    changed: set[str] | None,
+    shared: tuple[str, ...] = (),
+) -> str:
+    """Почему пакет надо пересобрать: пин источника или файлы в репозитории."""
+    if built:
+        old = str(built.get("source_commit") or "")[:40]
+        new = str((current or {}).get("commit_full") or "")[:40]
+        if old and new and old != new:
+            repo = (current or {}).get("repo") or "источник"
+            return f"источник {repo} обновился: {old[:7]} → {new[:7]}"
+    if changed and directory:
+        hits = [
+            path
+            for path in changed
+            if path == directory
+            or path.startswith(directory + "/")
+            or path in shared
+        ]
+        if hits:
+            return "в репозитории изменения: " + ", ".join(sorted(hits)[:3])
+    return ""
 
 
 def _progress(farm, build: dict, total_dirs: int) -> dict | None:

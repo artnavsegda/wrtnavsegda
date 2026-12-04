@@ -363,13 +363,13 @@ class Builder:
             # halo-pronto собирается из своей ветки/пина, заданных в его Makefile
             mk = "halo-pronto/Makefile" if name == "halo-pronto" else "halo.mk"
             halo = (self.farm.repo / mk).read_text()
-            pinned = re.search(r"^HALO_PINNED\??=([0-9a-f]{40})", halo, re.M)
-            branch = re.search(r"^HALO_BRANCH\??=(\S+)", halo, re.M)
+            pinned = re.search(r"^HALO_PINNED\??\s*:?=\s*([0-9a-f]{40})", halo, re.M)
+            branch = re.search(r"^HALO_BRANCH\??\s*:?=\s*(\S+)", halo, re.M)
             return (branch.group(1) if branch else ""), (pinned.group(1) if pinned else "")
         if name in ("horizon-uc", "zenith-uc"):
             mk = (self.farm.repo / "horizon-uc/Makefile").read_text()
-            pinned = re.search(r"^HORIZON_UC_PINNED:=([0-9a-f]{40})", mk, re.M)
-            branch = re.search(r"^HORIZON_UC_BRANCH\?=(\S+)", mk, re.M)
+            pinned = re.search(r"^HORIZON_UC_PINNED\??\s*:?=\s*([0-9a-f]{40})", mk, re.M)
+            branch = re.search(r"^HORIZON_UC_BRANCH\??\s*:?=\s*(\S+)", mk, re.M)
             return (branch.group(1) if branch else ""), (pinned.group(1) if pinned else "")
         if name == "aurora-uc":
             mk = (self.farm.repo / "aurora-uc/Makefile").read_text()

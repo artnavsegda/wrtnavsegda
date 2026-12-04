@@ -286,7 +286,7 @@ function renderPackages() {
   const q = query.trim().toLowerCase();
   const rowsData = pkgData.packages.filter((p) => {
     if (q && !p.name.toLowerCase().includes(q)) return false;
-    if (pfilter === "changed") return p.status === "обновится";
+    if (pfilter === "changed") return p.status === "обновится" || !!p.stale;
     if (pfilter === "new") return p.status === "новый" || p.status === "не в фиде";
     if (pfilter === "outside") return p.status === "не в сборке";
     return true;
@@ -302,6 +302,8 @@ function renderPackages() {
       } else if (p.build_state === "pending") {
         const failed = pkgData.last_status === "failed" || pkgData.last_status === "stopped";
         state = failed ? `<span class="st mut">не собрано</span>` : `<span class="st mut">в очереди</span>`;
+      } else if (p.stale) {
+        state = `<span class="st warn" title="${esc(p.stale)}">устарело</span>`;
       } else if (p.status === "ок") {
         state = pkgData.build
           ? `<span class="st ok" title="в фиде то, что собрано">собрано</span>`
@@ -330,6 +332,18 @@ function renderPackages() {
     .join("");
 
   $("#packages").innerHTML = head + (rows || `<div class="empty">Ничего не найдено.</div>`);
+
+  const staleNames = [...new Set(pkgData.packages.filter((p) => p.stale && p.dir).map((p) => p.name))];
+  const staleBtn = $("#buildstale");
+  if (staleBtn) {
+    staleBtn.style.display = staleNames.length ? "" : "none";
+    staleBtn.textContent = `Собрать изменённые · ${staleNames.length}`;
+    staleBtn.disabled = running;
+    staleBtn.title = staleNames.length
+      ? `пересобрать: ${staleNames.slice(0, 6).join(", ")}${staleNames.length > 6 ? "…" : ""}`
+      : "";
+    staleBtn.onclick = () => startBuild(true, staleNames);
+  }
 
   const cur = pkgData.current;
   if (cur && cur.last) {

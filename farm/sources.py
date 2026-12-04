@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 from .config import Farm, Flavor
@@ -75,3 +76,25 @@ def source_map(farm: Farm, flavor: Flavor | None = None) -> dict[str, dict]:
         for n in makefile_packages(farm.repo / d / "Makefile") or [d]:
             out[n] = info
     return out
+
+
+def changed_paths(repo: Path, since: str, until: str = "HEAD") -> set[str] | None:
+    """Файлы, изменившиеся между сборкой и текущим HEAD.
+
+    None — сравнить не удалось (старый коммит потерян, git недоступен):
+    лучше не показывать «устарело», чем показать ложное.
+    """
+    if not since:
+        return None
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "diff", "--name-only", f"{since}..{until}"],
+        capture_output=True, text=True,
+    )
+    if proc.returncode:
+        return None
+    return {line.strip() for line in proc.stdout.splitlines() if line.strip()}
+
+
+def shared_includes(makefile_text: str) -> list[str]:
+    """Общие файлы, которые подключает Makefile пакета (../halo.mk и т.п.)."""
+    return re.findall(r"^-?include\s+\.\./([^\s#]+)", makefile_text, re.M)
