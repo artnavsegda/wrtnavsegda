@@ -488,10 +488,21 @@ class App:
             return {"error": "пакет не из фида"}
         if not src.get("url"):
             return {"error": "собирается из самого репозитория"}
+        # Показываем голову ветки, а не ручной пин: при роллинг-релизах
+        # именно она попадает в сборку.
+        plan = _plan(farm, flavor)
+        directory = plan.get(package, (0, ""))[1]
+        ref = ref_of(farm, directory) if directory else {}
+        rev = src.get("commit_full") or src.get("commit") or ""
+        if ref.get("branch") and ref.get("url"):
+            head = self._branch_head(str(ref["url"]), str(ref["branch"]))
+            if head:
+                rev = head
         try:
-            return {**src, **repos.info(farm, src["url"], src.get("commit_full") or src.get("commit", ""))}
+            info = repos.info(farm, src["url"], rev)
         except repos.RepoError as e:
             return {"error": str(e)}
+        return {**src, **info, "branch": str(ref.get("branch") or "")}
 
     def payload_platform(self, name: str) -> dict:
         farm = config.load()

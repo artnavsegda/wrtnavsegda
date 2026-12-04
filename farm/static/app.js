@@ -225,7 +225,7 @@ async function loadSource(name) {
 }
 
 function renderSource(name, d) {
-  $("#uptitle").textContent = `Апстрим · ${d.repo}`;
+  $("#uptitle").textContent = `Апстрим · ${d.repo}${d.branch ? " · " + d.branch : ""}`;
   $("#upback").style.display = "inline-flex";
   $("#uptop").textContent = "";
   $("#commits").innerHTML = d.commits.length
