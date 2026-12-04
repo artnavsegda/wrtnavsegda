@@ -12,9 +12,10 @@ PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=git@github.com:artnavsegda/horizon-uc.git
 PKG_SOURCE_SUBDIR:=$(PKG_NAME)-$(PKG_VERSION)
 # коммит: сборка прошивки — закреплённый HORIZON_UC_PINNED (воспроизводимость);
-# локальный фид — последний коммит ветки HORIZON_UC_BRANCH (нет доступа — пин)
+# локальный фид — последний коммит ветки HORIZON_UC_BRANCH (нет доступа — пин);
+# альфа 2.0 собирается из scgi (рабочая ветка: SCGI, Halo pronto)
 HORIZON_UC_PINNED:=30cc82fb43941e43becec0d6fd88428118920d8c
-HORIZON_UC_BRANCH?=main
+HORIZON_UC_BRANCH?=scgi
 ifneq ($(FW_MAJOR),)
   HORIZON_UC_COMMIT:=$(HORIZON_UC_PINNED)
 else
