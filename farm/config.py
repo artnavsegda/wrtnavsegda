@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,63 @@ PROJECT = Path(__file__).resolve().parent
 
 class ConfigError(Exception):
     pass
+
+
+# Куда «подключается» UDP-сокет, чтобы узнать адрес исходящего интерфейса.
+# Пакеты при connect() не отправляются.
+_ROUTE_PROBE = ("1.1.1.1", 80)
+
+
+def _usable_ip(ip: str) -> bool:
+    """Адрес, который можно отдать роутерам: не loopback, не link-local, не docker."""
+    if not ip or ip.startswith("127.") or ip == "0.0.0.0":
+        return False
+    if ip.startswith("169.254.") or ip.startswith("172.17."):
+        return False
+    return True
+
+
+def detect_host() -> str:
+    """Локальный IPv4 фермы: FARM_HOST → адрес маршрута наружу → адреса хоста."""
+    explicit = os.environ.get("FARM_HOST", "").strip()
+    if explicit:
+        return explicit
+
+    candidates: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(_ROUTE_PROBE)
+            candidates.append(sock.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            candidates.append(info[4][0])
+    except OSError:
+        pass
+
+    for ip in candidates:
+        if _usable_ip(ip):
+            return ip
+    return "127.0.0.1"
+
+
+def detect_base_url() -> str:
+    """http://<адрес фермы>/opkg; порт — FARM_BASE_PORT, по умолчанию 80."""
+    host = detect_host()
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    port = os.environ.get("FARM_BASE_PORT", "").strip()
+    netloc = host if not port or port == "80" else f"{host}:{port}"
+    return f"http://{netloc}/opkg"
+
+
+def _base_url(value: str | None) -> str:
+    """Явный адрес имеет приоритет; "auto" и пустое значение — определить самим."""
+    value = (value or "").strip()
+    if value and value != "auto":
+        return value.rstrip("/")
+    return detect_base_url()
 
 
 def _path(value: str | None, base: Path) -> Path | None:
@@ -168,7 +226,7 @@ def load(path: Path | None = None) -> Farm:
         buildbot=env.get("FARM_BUILDBOT") or f.get("buildbot", ""),
         channel=env.get("FARM_CHANNEL") or f.get("channel", "DEVELOP"),
         publish_root=publish_root,
-        farm_base=env.get("FARM_FARM_BASE") or f.get("farm_base", ""),
+        farm_base=_base_url(env.get("FARM_FARM_BASE") or f.get("farm_base", "")),
         state_dir=state_dir,
         sign_key=sign_key,
         jobs=int(env.get("FARM_JOBS") or f.get("jobs", os.cpu_count() or 8)),
