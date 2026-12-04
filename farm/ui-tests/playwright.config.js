@@ -8,7 +8,7 @@ module.exports = defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: process.env.FARM_URL || "http://192.168.245.248:8099",
+    baseURL: process.env.FARM_URL || "http://192.168.246.153:8099",
     channel: process.env.FARM_BROWSER || "chrome",
     headless: true,
     viewport: { width: 1440, height: 900 },

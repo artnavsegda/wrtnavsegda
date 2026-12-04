@@ -270,7 +270,7 @@
   <div class="top">
     <div>
       <h1>ipk farm</h1>
-      <p class="sub">art@192.168.245.248 · Debian 13 · irzOS и dnxOS</p>
+      <p class="sub">art@192.168.246.153 · Debian 13 · irzOS и dnxOS</p>
     </div>
     <div class="topact">
       <button class="pull">↻ git pull</button>
@@ -531,7 +531,7 @@
     </div>
     <div class="cfgsrc">
       <span class="k">SDK</span><span class="mono">~/sdk24-r50/openwrt-sdk-24.10.2-ipq40xx-generic_gcc-13.3.0_musl_eabi.Linux-x86_64</span>
-      <span class="k">база</span><span class="mono">http://192.168.245.248/opkg</span>
+      <span class="k">база</span><span class="mono">http://192.168.246.153/opkg</span>
       <span class="k">buildbot</span><span class="mono">DEVELOP/irzOS/ipq50/250 · 0.1.1051-devel · собран 26 ноя 12:26</span>
     </div>
     <div class="cfgpre"><span class="c"># irzOS 0.1.1051-devel · ipq40xx/generic · arm_cortex-a7_neon-vfpv4 · OpenWrt 24.10.2</span>
@@ -542,7 +542,7 @@ src/gz base      http://buildbot.radiofid.ru/artifacts/DEVELOP/irzOS/ipq50/250/i
 src/gz packages  http://buildbot.radiofid.ru/artifacts/DEVELOP/irzOS/ipq50/250/ipk/pkg
 src/gz oss       http://buildbot.radiofid.ru/artifacts/DEVELOP/irzOS/ipq50/250/ipk/oss
 src/gz wrt       http://buildbot.radiofid.ru/artifacts/DEVELOP/irzOS/ipq50/250/ipk/wrt
-src/gz halo      http://192.168.245.248/opkg/halo
+src/gz halo      http://192.168.246.153/opkg/halo
 
 <span class="c"># стандартный OpenWrt 24.10.2 — если нужны пакеты не из прошивки</span>
 <span class="c"># src/gz openwrt_core      https://downloads.openwrt.org/releases/24.10.2/targets/ipq40xx/generic/packages</span>
@@ -551,7 +551,7 @@ src/gz halo      http://192.168.245.248/opkg/halo
 <span class="c"># src/gz openwrt_packages  https://downloads.openwrt.org/releases/24.10.2/packages/arm_cortex-a7_neon-vfpv4/packages</span>
 <span class="c"># src/gz openwrt_routing   https://downloads.openwrt.org/releases/24.10.2/packages/arm_cortex-a7_neon-vfpv4/routing</span>
 <span class="c"># src/gz openwrt_telephony https://downloads.openwrt.org/releases/24.10.2/packages/arm_cortex-a7_neon-vfpv4/telephony</span>
-<span class="c"># src/gz donyx             http://192.168.245.248/opkg/donyx  # другой бренд, не ставить вместе</span></div>
+<span class="c"># src/gz donyx             http://192.168.246.153/opkg/donyx  # другой бренд, не ставить вместе</span></div>
     <div class="cfgnote">distfeeds.conf — полный, вместо сломанного в прошивке; customfeeds.conf — только наш фид. <b>Номер 250 — сегодняшний:</b> ночью buildbot выпустит 251, и пути сменятся. После sysupgrade с сохранением настроек конфиг останется на старой сборке — обнови его кнопкой «Обновить из buildbot». Ключ <b>9C2A…41F0</b> уже в <code>/etc/opkg/keys</code>.</div>
   </section>
 
@@ -735,7 +735,7 @@ src/gz halo      http://192.168.245.248/opkg/halo
 
       <section class="card" style="padding:14px 16px">
         <h3>Если непонятно — запустить вручную</h3>
-        <div class="cmdbox">ssh art@192.168.245.248
+        <div class="cmdbox">ssh art@192.168.246.153
 cd ~/sdk24-r50/openwrt-sdk-24.10.2-ipq40xx-generic_gcc-13.3.0_musl_eabi.Linux-x86_64
 make package/feeds/halo/halo-mod-dash-gps/compile V=s</div>
         <div class="hintrow">Полный лог: <code>logs/package/feeds/halo/halo-mod-dash-gps/compile.txt</code>. Зависший процесс: <code>pkill -f transmission-4.0.6</code>.</div>
