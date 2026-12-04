@@ -46,6 +46,14 @@ define Package/$(PKG_NAME)/Default
 	PKGARCH:=all
 endef
 
+# маршруты SCGI (/script/dashboard, /script/wrapper — их отдаёт horizon на 65002) есть
+# только в ветке scgi; прошивочные сборки (FW_MAJOR) остаются на CGI, модуль им не нужен
+ifneq ($(FW_MAJOR),)
+HORIZON_UC_SCGI_DEPENDS:=
+else
+HORIZON_UC_SCGI_DEPENDS:=+lighttpd-mod-scgi
+endif
+
 # замена horizont: демон на ucode, схемы и скрипты в /usr/share/horizon; по прод-путям
 # /usr/share/horizont — то, что ищут веб-интерфейсы (script/: aurora, halo) и пакеты iRZ
 # (lib/, модуль horizont.utils, dashboard.d)
@@ -63,7 +71,8 @@ $(call Package/$(PKG_NAME)/Default)
 		+ucode-mod-uloop \
 		+ucode-mod-inotify \
 		+ucode-mod-pam \
-		+rpcd
+		+rpcd \
+		$(HORIZON_UC_SCGI_DEPENDS)
 	CONFLICTS:=horizont
 endef
 
@@ -121,6 +130,14 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/files/usr/bin/hostname $(1)/usr/bin/
 	# процесс демона называется horizont: хуки iRZ проверяют `pidof horizont`
 	$(LN) ucode $(1)/usr/bin/horizont
+
+	# SCGI-маршруты веб-сервера (ветка scgi): /script/dashboard и /script/wrapper
+	# отдаёт horizon на 65002; на роутере конфиг подключает шаблон halo (halo.d/*.conf),
+	# на стенде маршруты — в files/etc/lighttpd/conf.d/90-frontend.conf
+	if [ -f $(PKG_BUILD_DIR)/files/etc/lighttpd/halo.d/90-scgi.conf ]; then \
+		$(INSTALL_DIR) $(1)/etc/lighttpd/halo.d; \
+		$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/etc/lighttpd/halo.d/90-scgi.conf $(1)/etc/lighttpd/halo.d/; \
+	fi
 endef
 
 define Package/zenith-uc/install
@@ -135,6 +152,8 @@ define Package/$(PKG_NAME)/postinst
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 /etc/init.d/horizon enable
 /etc/init.d/horizon restart
+# SCGI-маршруты подключаются из halo.d — lighttpd пересобирает конфиг при старте
+[ ! -x /etc/init.d/lighttpd ] || /etc/init.d/lighttpd restart
 exit 0
 endef
 
