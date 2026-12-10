@@ -81,6 +81,9 @@ endif
 	$(LN) -sf /usr/share/horizont/script/dashboard.d $(1)/usr/share/halo/script/
 	$(LN) -sf /usr/share/horizont/script/upload      $(1)/usr/share/halo/script/
 	$(LN) -sf /usr/share/horizont/script/wrapper     $(1)/usr/share/halo/script/
+	# потоковая CGI-обёртка horizon-uc (scgi-ветка отдаёт на неё 307 для bypass);
+	# с прод-horizont файла нет — ссылка безвредно висит
+	$(LN) -sf /usr/share/horizont/script/stream      $(1)/usr/share/halo/script/
 endef
 
 # манифест модулей (modules/manifest.js, его подключает index.html) — по установленным модулям;
