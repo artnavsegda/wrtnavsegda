@@ -126,6 +126,11 @@ define Package/$(PKG_NAME)/install
 		$(INSTALL_DIR) $(1)/usr/share/horizont/script/dashboard.d; \
 		$(CP) $(PKG_BUILD_DIR)/www/dashboard.d/* $(1)/usr/share/horizont/script/dashboard.d/; \
 	fi
+	# SCGI-ветка: потоковые команды (bypass: журнал, ping, скачивание) horizon отдаёт
+	# 307 на CGI-обёртку /script/stream (HORIZON_CGI_URL) — тот же wrapper под этим именем
+	if [ -f $(PKG_BUILD_DIR)/files/etc/lighttpd/halo.d/90-scgi.conf ]; then \
+		$(INSTALL_BIN) $(PKG_BUILD_DIR)/www/wrapper.uc $(1)/usr/share/horizont/script/stream; \
+	fi
 	[ ! -d $(PKG_BUILD_DIR)/dashboard ] || $(CP) $(PKG_BUILD_DIR)/dashboard $(1)/usr/share/horizon/
 
 	# из прод-horizont: их подключают скрипты и хуки пакетов iRZ
