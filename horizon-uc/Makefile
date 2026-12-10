@@ -91,6 +91,18 @@ define Package/zenith-uc/description
 	CLI (ucode), replaces zenith
 endef
 
+# TUI (ncurses): модель схем переиспользует zenith, протокол — horizon-uc; модуль
+# ncurses — из irzos-packages (ucode-mod-ncurses)
+define Package/azmuth-uc
+$(call Package/$(PKG_NAME)/Default)
+	TITLE:=irzOS pseudographic TUI (ucode)
+	DEPENDS:=+ucode-mod-ncurses +zenith-uc
+endef
+
+define Package/azmuth-uc/description
+	TUI (ucode + ncurses): schema tree, dashboard, lists and forms
+endef
+
 # всё на ucode — собирать нечего
 define Build/Compile
 endef
@@ -145,6 +157,12 @@ define Package/zenith-uc/install
 	$(CP) $(PKG_BUILD_DIR)/zenith $(1)/usr/share/horizon/
 	$(RM) $(1)/usr/share/horizon/zenith/test.uc
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/files/usr/bin/zenith $(1)/usr/bin/
+endef
+
+define Package/azmuth-uc/install
+	$(INSTALL_DIR) $(1)/usr/share/horizon $(1)/usr/bin
+	$(CP) $(PKG_BUILD_DIR)/azmuth $(1)/usr/share/horizon/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/files/usr/bin/azmuth $(1)/usr/bin/
 endef
 
 define Package/$(PKG_NAME)/postinst
