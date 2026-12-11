@@ -152,11 +152,13 @@ endif
 	$(LN) -sf /usr/share/horizont/script/wrapper     $(1)/usr/share/aurora/script/
 endef
 
+# restart падает, если lighttpd ещё не зарегистрирован в ubus (ubus call service
+# delete ... Not found) и оставляет службу остановленной; start идемпотентен.
 define Package/$(PKG_NAME)/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 /etc/init.d/lighttpd enable
-/etc/init.d/lighttpd restart
+/etc/init.d/lighttpd start
 exit 0
 endef
 
