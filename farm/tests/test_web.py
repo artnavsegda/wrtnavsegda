@@ -79,6 +79,28 @@ class BuildPhaseTest(unittest.TestCase):
             self.assertEqual(web._build_phase(farm, {"id": 5}), "done")
 
 
+class FailedTargetsTest(unittest.TestCase):
+    def test_stored_targets(self):
+        farm = SimpleNamespace(state_dir=Path("/nonexistent"), builds_dir=Path("/nonexistent"))
+        self.assertEqual(
+            web._failed_targets(farm, {"id": 1, "targets": '["aurora", "halo"]'}, {}),
+            {"aurora", "halo"},
+        )
+
+    def test_targets_from_web_build_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            farm = SimpleNamespace(state_dir=Path(d), builds_dir=Path(d))
+            (Path(d) / "web-build.log").write_text(
+                "$ python3 farm/main.py build --flavor irz --platform r50 --only aurora x y\n"
+                "[10:00:00] build #16 · irz/irzOS · r50\n"
+                "farm: нет каталога в репозитории: x, y\n"
+            )
+            self.assertEqual(
+                web._failed_targets(farm, {"id": 16, "targets": None}, {}),
+                {"aurora", "x", "y"},
+            )
+
+
 class BuildErrorTest(unittest.TestCase):
     def test_error_from_log(self):
         with tempfile.TemporaryDirectory() as d:

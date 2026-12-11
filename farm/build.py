@@ -259,9 +259,10 @@ class Builder:
             self.dir = self.farm.builds_dir / "dry-run"
         else:
             self.conn = state.connect(self.farm.state_dir)
+            targets = list(self.opts.only) or self.farm.packages(self.flavor)
             self.build_id = state.start_build(
                 self.conn, self.flavor.name, self.platform.name, now(), self.release, Path(""),
-                pid=os.getpid(),
+                pid=os.getpid(), targets=json.dumps(targets, ensure_ascii=False),
             )
             self.dir = self.farm.builds_dir / str(self.build_id)
         (self.dir / "logs").mkdir(parents=True, exist_ok=True)
@@ -358,7 +359,9 @@ class Builder:
         except Exception as exc:  # noqa: BLE001 — причина должна остаться в логе сборки
             self.log(f"сборка не прошла: {exc}")
             if self.conn:
-                state.finish_build(self.conn, self.build_id, "failed", now(), manifest or None)
+                state.finish_build(
+                    self.conn, self.build_id, "failed", now(), manifest or None, error=str(exc)[:500]
+                )
             raise
 
     def _name_dirs(self) -> dict[str, str]:

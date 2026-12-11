@@ -56,28 +56,31 @@ def connect(state_dir: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(state_dir / "state.db")
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    try:
-        conn.execute("alter table builds add column pid integer")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass
+    for column, kind in (("pid", "integer"), ("targets", "text"), ("error", "text")):
+        try:
+            conn.execute(f"alter table builds add column {column} {kind}")
+            conn.commit()
+        except sqlite3.OperationalError:
+            pass
     return conn
 
 
 def start_build(conn, flavor: str, platform: str, started: str, release: str, log: Path,
-                pid: int | None = None) -> int:
+                pid: int | None = None, targets: str | None = None) -> int:
     cur = conn.execute(
-        "insert into builds(flavor, platform, started, status, release, log, pid) values(?,?,?,?,?,?,?)",
-        (flavor, platform, started, "running", release, str(log), pid),
+        "insert into builds(flavor, platform, started, status, release, log, pid, targets)"
+        " values(?,?,?,?,?,?,?,?)",
+        (flavor, platform, started, "running", release, str(log), pid, targets),
     )
     conn.commit()
     return int(cur.lastrowid)
 
 
-def finish_build(conn, build_id: int, status: str, finished: str, manifest: dict | None) -> None:
+def finish_build(conn, build_id: int, status: str, finished: str, manifest: dict | None,
+                 error: str | None = None) -> None:
     conn.execute(
-        "update builds set status=?, finished=?, manifest=? where id=?",
-        (status, finished, json.dumps(manifest, ensure_ascii=False) if manifest else None, build_id),
+        "update builds set status=?, finished=?, manifest=?, error=? where id=?",
+        (status, finished, json.dumps(manifest, ensure_ascii=False) if manifest else None, error, build_id),
     )
     conn.commit()
 

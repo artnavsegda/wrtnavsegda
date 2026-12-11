@@ -313,6 +313,9 @@ function renderPackages() {
       } else if (p.build_state === "pending") {
         const failed = pkgData.last_status === "failed" || pkgData.last_status === "stopped";
         state = failed ? `<span class="st mut">не собрано</span>` : `<span class="st mut">в очереди</span>`;
+      } else if (p.failed) {
+        const bid = pkgData.build ? pkgData.build.id : 0;
+        state = `<span class="st err" title="${esc(pkgData.error || "сборка не прошла")}">ошибка сборки<button class="mini" data-buildlog="${bid}">лог</button></span>`;
       } else if (p.stale) {
         state = `<span class="st warn" title="${esc(p.stale)}">устарело</span>`;
       } else if (p.status === "ок") {
@@ -380,6 +383,12 @@ function renderPackages() {
     const row = $("#packages").querySelector(`[data-dir="${cur.dir}"][data-name]`);
     if (row) row.title = cur.last.slice(0, 300);
   }
+  $("#packages").querySelectorAll("[data-buildlog]").forEach((b) =>
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openLog(b.dataset.buildlog);
+    })
+  );
   $("#packages").querySelectorAll("[data-logpkg]").forEach((b) =>
     b.addEventListener("click", (ev) => {
       ev.stopPropagation();

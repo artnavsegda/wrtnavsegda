@@ -12,6 +12,7 @@ import re
 import signal
 import subprocess
 import threading
+import shlex
 import sys
 from datetime import datetime
 import time
@@ -303,8 +304,15 @@ class App:
         phase = _build_phase(farm, dict(last)) if last and last["status"] == "running" else ""
         done_all = last is not None and last["status"] == "ok"
 
+        failed_targets = _failed_targets(farm, dict(last), plan) if last and last["status"] in ("failed", "stopped") else set()
+
+        def failed_of(name: str, directory: str) -> bool:
+            return bool(failed_targets) and (name in failed_targets or (directory and directory in failed_targets))
+
         def state_of(name: str) -> str:
             if name not in plan or last is None:
+                return ""
+            if last["status"] in ("failed", "stopped"):
                 return ""
             if done_all:
                 return "built"
@@ -326,6 +334,7 @@ class App:
             rows.append({**p, "status": status, "build_version": b["version"] if b else "",
                          "build_state": state_of(p["name"]), "dir": d,
                          "stale": stale_of(p["name"], d),
+                         "failed": failed_of(p["name"], d),
                          "source": source_view(p["name"], d)})
         for name, b in sorted(build_pkgs.items(), key=lambda kv: (plan.get(kv[0], (999, ""))[0], kv[0])):
             seen.add(name)
@@ -334,6 +343,7 @@ class App:
                          "size": b.get("size", 0), "status": "новый", "build_version": b["version"],
                          "build_state": state_of(name), "dir": d,
                          "stale": stale_of(name, d),
+                         "failed": failed_of(name, d),
                          "source": source_view(name, d)})
         for name in sorted(plan, key=lambda n: (plan[n][0], n)):
             if name in seen:
@@ -342,7 +352,8 @@ class App:
             d = plan[name][1]
             rows.append({"name": name, "version": "", "arch": "", "depends": "", "size": 0,
                          "status": "не в фиде", "build_version": "", "build_state": state_of(name),
-                         "dir": d, "stale": stale_of(name, d), "source": source_view(name, d)})
+                         "dir": d, "stale": stale_of(name, d),
+                         "failed": failed_of(name, d), "source": source_view(name, d)})
         for d in repo_dirs(farm):
             for name in makefile_packages(farm.repo / d / "Makefile") or [d]:
                 if name in seen:
@@ -350,7 +361,8 @@ class App:
                 seen.add(name)
                 rows.append({"name": name, "version": "", "arch": "", "depends": "", "size": 0,
                              "status": "не в сборке", "build_version": "", "build_state": "",
-                             "dir": d, "stale": stale_of(name, d), "source": source_view(name, d)})
+                             "dir": d, "stale": stale_of(name, d),
+                         "failed": failed_of(name, d), "source": source_view(name, d)})
         rows.sort(key=lambda r: (plan.get(r["name"], (999, r.get("dir", "")))[0], r["name"]))
         current = None
         if stages and last:
@@ -930,6 +942,60 @@ def _last_error_line(lines: list[str]) -> str:
         if text and not text.startswith("$ ") and _looks_like_error(text):
             return text[:300]
     return ""
+
+
+def _failed_targets(farm, build: dict, plan: dict) -> set[str]:
+    """Каталоги/пакеты, которые должна была собрать упавшая сборка."""
+    raw = build.get("targets") or ""
+    if raw:
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            data = str(raw).split()
+        if isinstance(data, list):
+            return {str(x).strip() for x in data if str(x).strip()}
+    # Старые сборки не хранили targets: берём --only из web-build.log.
+    shared = Path(getattr(farm, "state_dir", "")) / "web-build.log"
+    lines: list[str] = []
+    if shared.exists():
+        try:
+            lines = shared.read_text(errors="replace").splitlines()
+        except OSError:
+            pass
+    marker = f"build #{build.get('id')} "
+    pos = -1
+    for i, line in enumerate(lines):
+        if marker in line:
+            pos = i
+    for i in range(pos - 1, -1, -1):
+        line = lines[i].strip()
+        if not line.startswith("$ "):
+            continue
+        try:
+            cmd = shlex.split(line[2:])
+        except ValueError:
+            continue
+        if "--only" in cmd:
+            out: set[str] = set()
+            for token in cmd[cmd.index("--only") + 1:]:
+                if token.startswith("-"):
+                    break
+                out.add(token)
+            if out:
+                return out
+        break
+    # Последний шанс: каталог, на котором оборвалась сборка.
+    path = farm.builds_dir / str(build.get("id")) / "build.log"
+    if path.exists():
+        try:
+            tail = path.read_text(errors="replace").splitlines()[-200:]
+        except OSError:
+            tail = []
+        for line in reversed(tail):
+            m = re.search(r"\[(\d+)/(\d+)\] (\S+)", line)
+            if m:
+                return {m.group(3)}
+    return set()
 
 
 def _build_error(farm, build: dict) -> str:
