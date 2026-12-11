@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 #               (прокси к transmission-daemon, RPC только на 127.0.0.1:9091);
 #   сводка    — карточка дашборда: сборка modules/dash-torrent (label раздела "torrent"),
 #               раздел — dashboard.d/0120-torrent.uc, история скоростей — метрика
-#               metrics.d/torrent.uc службы halo-metrics (CGI /script/metrics/history).
+#               metrics.d/torrent.uc службы irzos-metrics (CGI модуля /script/torrent/history).
 # Ставится на любой вариант Halo (halo, halo-preview); transmission-daemon и служба метрик
 # тянутся зависимостями.
 PKG_NAME:=halo-mod-torrent
@@ -17,7 +17,7 @@ include $(INCLUDE_DIR)/package.mk
 define Package/$(PKG_NAME)
 $(call Halo/ModuleDefault)
 	TITLE:=Halo module: torrent (page and dashboard card)
-	EXTRA_DEPENDS:=halo-svelte-$(HALO_SVELTE), halo-runtime-$(HALO_RUNTIME), halo-metrics-backend
+	EXTRA_DEPENDS:=halo-svelte-$(HALO_SVELTE), halo-runtime-$(HALO_RUNTIME), irzos-metrics-backend
 	DEPENDS:=+transmission-daemon
 endef
 
@@ -46,8 +46,8 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_DIR) $(1)/usr/share/horizont/script/dashboard.d
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/modules/torrent/backend/dashboard.d/0120-torrent.uc $(1)/usr/share/horizont/script/dashboard.d/
 	# история скоростей для спарклайна
-	$(INSTALL_DIR) $(1)/usr/share/halo/metrics.d
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/modules/torrent/backend/metrics.d/torrent.uc $(1)/usr/share/halo/metrics.d/
+	$(INSTALL_DIR) $(1)/usr/share/irzos/metrics.d
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/modules/torrent/backend/metrics.d/torrent.uc $(1)/usr/share/irzos/metrics.d/
 	# общий RPC-клиент (сборщик метрики и раздел сводки)
 	$(INSTALL_DIR) $(1)/usr/share/ucode/torrent
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/modules/torrent/backend/lib/torrent/rpc.uc $(1)/usr/share/ucode/torrent/

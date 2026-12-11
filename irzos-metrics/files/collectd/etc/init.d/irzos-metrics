@@ -1,0 +1,26 @@
+#!/bin/sh /etc/rc.common
+# Фоновые метрики irzOS — вариант на collectd (пакет irzos-metrics-collectd): collectd с
+# конфигом по описаниям модулей (/usr/share/irzos/metrics.d/*.collectd.json), RRD в /tmp. То же
+# имя службы, что у своего варианта (irzos-metrics) — пакеты взаимозаменяемы. Штатная служба
+# collectd пакета выключена (postinst). reload — пересобрать конфиг (после установки модуля).
+START=95
+USE_PROCD=1
+CONF=/tmp/irzos-metrics/collectd.conf
+
+start_service() {
+	mkdir -p /tmp/irzos-metrics/rrd /tmp/irzos-metrics/collectd
+	/usr/libexec/irzos-metrics-collectd-conf > $CONF.new || return 1
+	# шаг и окна RRD задаются при создании файла: конфиг сменился — история заново
+	cmp -s $CONF.new $CONF || rm -rf /tmp/irzos-metrics/rrd/local
+	mv -f $CONF.new $CONF
+	procd_open_instance
+	procd_set_param command /usr/sbin/collectd -f -C $CONF
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload_service() {
+	restart
+}

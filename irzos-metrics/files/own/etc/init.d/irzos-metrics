@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# Фоновые метрики irzOS — свой вариант (пакет irzos-metrics): служба на ucode, сборщики модулей
+# /usr/share/irzos/metrics.d/*.uc. Тот же init (irzos-metrics) у варианта на collectd
+# (irzos-metrics-collectd) — пакеты взаимозаменяемы. reload — перечитать сборщики (после
+# установки или удаления модуля).
+START=95
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/libexec/irzos-metrics
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload_service() {
+	restart
+}

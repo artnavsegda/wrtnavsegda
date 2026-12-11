@@ -1,0 +1,15 @@
+#!/bin/sh
+# служба метрик irzos: начальные настройки метрики load (схема /system/metrics)
+uci -q get irzos-metrics.load >/dev/null && exit 0
+touch /etc/config/irzos-metrics
+uci -q batch <<EOT
+set irzos-metrics.load=metric
+set irzos-metrics.load.show_cpu=1
+set irzos-metrics.load.show_ram=1
+set irzos-metrics.load.show_load=1
+set irzos-metrics.load.interval=10
+set irzos-metrics.load.keep_hours=1
+set irzos-metrics.load.keep_days=1
+commit irzos-metrics
+EOT
+exit 0

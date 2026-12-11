@@ -2,7 +2,7 @@
 # Собрать donyx-вариант Halo и модулей и опубликовать отдельный opkg-фид:
 #   scripts/build-feed-donyx [пакет…]
 #
-# Без аргументов — набор из scripts/feed-packages-donyx (Halo, модули, halo-metrics,
+# Без аргументов — набор из scripts/feed-packages-donyx (Halo, модули, irzos-metrics,
 # opkg-repository). С аргументами — точечно, например:
 #   scripts/build-feed-donyx halo-mod-software
 # Пакет `halo` собирает оба варианта, halo и halo-preview.

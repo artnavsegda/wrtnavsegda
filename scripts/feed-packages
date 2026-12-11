@@ -17,7 +17,7 @@ halo-mod-dash-load
 halo-mod-firmware
 halo-mod-software
 halo-mod-torrent
-halo-metrics            # halo-metrics, halo-metrics-collectd
+irzos-metrics           # irzos-metrics, irzos-metrics-collectd
 
 # схема репозиториев opkg (прод-horizont)
 opkg-repository

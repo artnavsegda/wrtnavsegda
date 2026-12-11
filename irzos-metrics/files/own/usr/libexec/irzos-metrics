@@ -1,0 +1,232 @@
+#!/usr/bin/ucode
+// Служба фоновых метрик irzOS (пакет irzos-metrics, вариант по умолчанию): сборщики модулей
+// (/usr/share/irzos/metrics.d/<имя>.uc) вызываются по таймеру, история — кольцами в памяти:
+//   hour — шаг сборщика, последние keep_hours часов;
+//   day  — шаг 5 мин (среднее и максимум за шаг), последние keep_days дней.
+// Настройки метрики — uci irzos-metrics, секция <имя> (их правит схема модуля): interval —
+// шаг сбора, с; keep_hours — подробная история (шаг сбора), ч; keep_days — долгая (шаг 5 мин),
+// дни; без секции — interval сборщика, 1 ч, 1 день. reload службы — применить.
+// История сбрасывается в /tmp/irzos-metrics/<имя>.json раз в минуту (ОЗУ: переживает
+// перезапуск службы, не перезагрузку; во флеш не пишется). Выдача — объект ubus
+// irzos.metrics (list, latest, history); клиентам — через библиотеку irzos.metrics
+// (/usr/share/ucode/irzos/metrics.uc), её же реализует вариант на collectd.
+//
+// Сборщик: return {name, interval, series: {<ключ>: {unit, label}}, collect(ctx)}; collect
+// отдаёт {<ключ>: число} (null — пропустить точку) и должен быть быстрым (/proc, /sys, ubus
+// с коротким таймаутом): служба однопоточная. ctx: readfile(путь), ubus (таймаут 3 с),
+// state (объект сборщика между вызовами — прошлый замер и т. п.).
+
+import * as fs from 'fs';
+import * as uloop from 'uloop';
+
+const DIR      = getenv('IRZOS_METRICS_DIR') ?? '/usr/share/irzos/metrics.d';
+const SAVE_DIR = '/tmp/irzos-metrics';
+const DAY_STEP = 300;
+const SAVE_EVERY = 60000;
+
+const clamp = (v, lo, hi, def) => {
+	v = int(v ?? def);
+	return (type(v) == 'int') ? min(hi, max(lo, v)) : def;
+};
+
+// настройки метрики из uci (irzos-metrics.<имя>), по умолчанию — из описания сборщика
+function settings(name, c) {
+	let s = require('uci').cursor()?.get_all('irzos-metrics', name) ?? {};
+	return {
+		interval: clamp(s.interval, 1, 3600, int(c.interval ?? 10)),
+		keep_hours: clamp(s.keep_hours, 1, 48, 1),
+		keep_days: clamp(s.keep_days, 1, 31, 1),
+	};
+}
+
+// сохранённое кольцо — в новый размер (старые точки — прочь)
+function fit(r, size, extra) {
+	r.size = size;
+	while (length(r.t) > size) {
+		shift(r.t);
+		for (let k, a in r.v) shift(a);
+		for (let k, a in extra ?? {}) shift(a);
+	}
+	return r;
+}
+
+uloop.init();
+const ubus = require('ubus').connect(null, 3);
+const metrics = {};
+
+const round = (v) => (v == null ? null : int(v * 10 + (v >= 0 ? 0.5 : -0.5)) / 10.0);
+
+// кольцо: время и по массиву на ряд (ключи рядов — сразу, ответ одной формы и пустым)
+function ring(size, names) {
+	let v = {};
+	for (let k in names) v[k] = [];
+	return {size, t: [], v};
+}
+
+function push_point(r, t, values, keys) {
+	push(r.t, t);
+	for (let k in keys)
+		push((r.v[k] ??= []), values?.[k] != null ? round(values[k]) : null);
+	if (length(r.t) > r.size) {
+		shift(r.t);
+		for (let k in keys)
+			shift(r.v[k]);
+	}
+}
+
+function load_collector(file) {
+	let c;
+	try {
+		c = loadfile(file)();
+	} catch (e) {
+		warn(sprintf('irzos-metrics: %s: %s\n', file, e));
+		return;
+	}
+	if (type(c?.name) != 'string' || type(c.collect) != 'function' || type(c.series) != 'object') {
+		warn(sprintf('irzos-metrics: %s: not a collector\n', file));
+		return;
+	}
+	let cfg = settings(c.name, c);
+	let interval = cfg.interval;
+	let names = sort(keys(c.series));
+	let hourSize = int((cfg.keep_hours * 3600 + interval - 1) / interval);
+	let daySize = cfg.keep_days * int(86400 / DAY_STEP);
+	let m = {
+		c, interval, keys: names, cfg,
+		hour: ring(hourSize, names),
+		day: {...ring(daySize, names), max: ring(0, names).v},
+		bucket: null,          // {start, n, sum: {}, max: {}}
+		latest: null,
+		state: {},
+	};
+
+	// история с прошлого запуска — если ряды и шаг те же
+	try {
+		let saved = json(fs.readfile(`${SAVE_DIR}/${c.name}.json`) ?? 'null');
+		if (saved?.interval == interval && join(',', saved.keys) == join(',', names)) {
+			m.hour = fit(saved.hour, hourSize);
+			m.day = fit(saved.day, daySize, saved.day.max);
+			m.latest = saved.latest;
+		}
+	} catch (e) {}
+
+	metrics[c.name] = m;
+}
+
+function day_add(m, t, values) {
+	let start = t - t % DAY_STEP;
+	let b = m.bucket;
+	if (b && b.start != start) {
+		// шаг закончился — точка суток: среднее и максимум
+		let avg = {}, mx = {};
+		for (let k in m.keys) {
+			avg[k] = b.n[k] ? b.sum[k] / b.n[k] : null;
+			mx[k] = b.max[k];
+		}
+		push_point(m.day, b.start, avg, m.keys);
+		for (let k in m.keys) {
+			push((m.day.max[k] ??= []), mx[k] != null ? round(mx[k]) : null);
+			if (length(m.day.max[k]) > m.day.size)
+				shift(m.day.max[k]);
+		}
+		b = null;
+	}
+	b ??= {start, n: {}, sum: {}, max: {}};
+	for (let k in m.keys) {
+		let v = values?.[k];
+		if (v == null)
+			continue;
+		b.n[k] = (b.n[k] ?? 0) + 1;
+		b.sum[k] = (b.sum[k] ?? 0) + v;
+		b.max[k] = b.max[k] == null ? v : max(b.max[k], v);
+	}
+	m.bucket = b;
+}
+
+function tick(name) {
+	let m = metrics[name];
+	let t = time();
+	let values;
+	try {
+		values = m.c.collect({ubus, state: m.state, readfile: (p)=>fs.readfile(p)});
+	} catch (e) {
+		warn(sprintf('irzos-metrics: %s: %s\n', name, e));
+	}
+	if (type(values) == 'object') {
+		push_point(m.hour, t, values, m.keys);
+		day_add(m, t, values);
+		let latest = {};
+		for (let k in m.keys)
+			latest[k] = values[k] != null ? round(values[k]) : null;
+		m.latest = {t, values: latest};
+	}
+}
+
+function save() {
+	fs.mkdir(SAVE_DIR);
+	for (let name, m in metrics) {
+		let data = {interval: m.interval, keys: m.keys, hour: m.hour, day: m.day, latest: m.latest};
+		let tmp = `${SAVE_DIR}/.${name}.json`;
+		if (fs.writefile(tmp, sprintf('%J', data)))
+			fs.rename(tmp, `${SAVE_DIR}/${name}.json`);
+	}
+}
+
+function describe(m) {
+	return {interval: m.interval, series: m.c.series,
+		windows: {hour: m.cfg.keep_hours * 3600, day: m.cfg.keep_days * 86400}};
+}
+
+for (let f in sort(fs.glob(DIR + '/*.uc') ?? []))
+	load_collector(f);
+
+for (let name, m in metrics) {
+	let n = name;
+	let timer;
+	timer = uloop.timer(10, function() {
+		tick(n);
+		timer.set(metrics[n].interval * 1000);
+	});
+}
+uloop.interval(SAVE_EVERY, save);
+
+ubus.publish('irzos.metrics', {
+	list: {
+		call: function() {
+			let out = {};
+			for (let name, m in metrics)
+				out[name] = describe(m);
+			return {metrics: out};
+		},
+		args: {},
+	},
+	latest: {
+		call: function(req) {
+			let m = metrics[req.args.name];
+			if (!m)
+				return 4; // UBUS_STATUS_NOT_FOUND
+			return {name: req.args.name, ...describe(m), ...(m.latest ?? {t: null, values: {}})};
+		},
+		args: {name: ''},
+	},
+	history: {
+		call: function(req) {
+			let m = metrics[req.args.name];
+			if (!m)
+				return 4;
+			let day = req.args.range == 'day';
+			let r = day ? m.day : m.hour;
+			return {
+				name: req.args.name, ...describe(m),
+				range: day ? 'day' : 'hour',
+				step: day ? DAY_STEP : m.interval,
+				t: r.t, values: r.v, ...(day ? {max: r.max} : {}),
+			};
+		},
+		args: {name: '', range: ''},
+	},
+});
+
+printf('irzos-metrics: %d collectors: %s\n', length(keys(metrics)), join(', ', sort(keys(metrics))));
+uloop.run();
+save();

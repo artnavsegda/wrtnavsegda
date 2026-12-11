@@ -1,0 +1,15 @@
+{
+	"comment": "Базовая метрика «load» службы irzos-metrics для варианта на collectd (irzos-metrics-collectd): плагины collectd (plugins — строки конфигурации внутри <Plugin>) и ряды — файл RRD относительно каталога хоста, источник данных (ds), множитель (scale). Ряды и единицы — как у load.uc (свой вариант).",
+	"name": "load",
+	"interval": 10,
+	"plugins": {
+		"cpu": ["ReportByCpu false", "ReportByState false", "ValuesPercentage true"],
+		"memory": ["ValuesAbsolute true", "ValuesPercentage false"],
+		"load": []
+	},
+	"series": {
+		"cpu":   {"unit": "%",  "label": "CPU", "rrd": "cpu/percent-active.rrd", "ds": "value"},
+		"ram":   {"unit": "MB", "label": "RAM used", "rrd": "memory/memory-used.rrd", "ds": "value", "scale": 9.5367431640625e-7},
+		"load1": {"unit": "",   "label": "Load average (1 min)", "rrd": "load/load.rrd", "ds": "shortterm"}
+	}
+}

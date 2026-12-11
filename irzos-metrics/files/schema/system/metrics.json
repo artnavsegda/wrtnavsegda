@@ -1,0 +1,68 @@
+{
+	"$schema": "http://json-schema.org/schema#",
+	"title": "Metrics",
+	"description": "Metrics service: charts, collect interval and history",
+	"type": "object",
+	"properties": {
+		"show-cpu": {
+			"type": "boolean",
+			"title": "CPU chart",
+			"description": "Show the CPU load chart",
+			"default": true
+		},
+		"show-ram": {
+			"type": "boolean",
+			"title": "Memory chart",
+			"description": "Show the used memory chart",
+			"default": true
+		},
+		"show-load": {
+			"type": "boolean",
+			"title": "Load average chart",
+			"description": "Show the load average chart",
+			"default": true
+		},
+		"interval": {
+			"type": "number",
+			"title": "Collect interval",
+			"description": "Collect interval (sec.)",
+			"minimum": 2,
+			"maximum": 300,
+			"default": 10
+		},
+		"history-hours": {
+			"type": "number",
+			"title": "Detailed history",
+			"description": "Detailed history with the collect interval (hours)",
+			"minimum": 1,
+			"maximum": 48,
+			"default": 1
+		},
+		"history-days": {
+			"type": "number",
+			"title": "Long history",
+			"description": "Long history with 5 minute averages (days)",
+			"minimum": 1,
+			"maximum": 31,
+			"default": 1
+		}
+	},
+	"apply": {
+		"exec": "subscript/system/metrics.uc",
+		"args": [
+			"apply"
+		]
+	},
+	"set": {
+		"exec": "subscript/system/metrics.uc",
+		"args": [
+			"set"
+		]
+	},
+	"acquire": {
+		"exec": "subscript/system/metrics.uc",
+		"args": [
+			"get"
+		]
+	}
+}

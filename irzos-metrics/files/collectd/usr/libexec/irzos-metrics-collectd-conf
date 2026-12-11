@@ -1,0 +1,64 @@
+#!/usr/bin/ucode
+// Конфиг collectd для метрик irzOS (пакет irzos-metrics-collectd) — по описаниям модулей
+// /usr/share/irzos/metrics.d/<имя>.collectd.json: плагины и их параметры, интервал — самый
+// частый из метрик плагина (uci irzos-metrics.<имя>: interval). RRD — в /tmp/irzos-metrics/rrd/
+// local (ОЗУ), окна — как у своего варианта: keep_hours с шагом сбора, keep_days (шаг — окно /
+// строк RRA). Вывод — stdout.
+import * as fs from 'fs';
+
+const DIR = getenv('IRZOS_METRICS_DIR') ?? '/usr/share/irzos/metrics.d';
+let plugins = {}, intervals = {}, step = 3600, keepHours = 1, keepDays = 1;
+const clamp = (v, lo, hi, def) => {
+	v = int(v ?? def);
+	return (type(v) == 'int') ? min(hi, max(lo, v)) : def;
+};
+let cur = require('uci').cursor();
+
+for (let f in sort(fs.glob(DIR + '/*.collectd.json') ?? [])) {
+	let d;
+	try { d = json(fs.readfile(f)); } catch (e) { warn(`irzos-metrics: ${f}: ${e}\n`); continue; }
+	// настройки метрики — uci irzos-metrics.<имя> (схема модуля), как у своего варианта
+	let s = cur?.get_all('irzos-metrics', d?.name) ?? {};
+	let iv = clamp(s.interval, 1, 3600, int(d?.interval ?? 10));
+	keepHours = max(keepHours, clamp(s.keep_hours, 1, 48, 1));
+	keepDays = max(keepDays, clamp(s.keep_days, 1, 31, 1));
+	step = min(step, iv);
+	for (let p, opts in d?.plugins ?? {}) {
+		if (!match(p, /^[a-z0-9_]+$/))
+			continue;
+		plugins[p] = uniq([...(plugins[p] ?? []), ...(opts ?? [])]);
+		intervals[p] = min(intervals[p] ?? iv, iv);
+	}
+}
+
+print(`# сгенерировано /usr/libexec/irzos-metrics-collectd-conf — не править
+Hostname "local"
+FQDNLookup false
+BaseDir "/tmp/irzos-metrics/collectd"
+PIDFile "/var/run/irzos-metrics-collectd.pid"
+PluginDir "/usr/lib/collectd"
+TypesDB "/usr/share/collectd/types.db"
+Interval ${step}
+ReadThreads 1
+WriteThreads 1
+
+LoadPlugin rrdtool
+<Plugin rrdtool>
+	DataDir "/tmp/irzos-metrics/rrd"
+	StepSize ${step}
+	HeartBeat ${step * 3}
+	RRARows ${int(keepHours * 3600 / step)}
+	RRATimespan ${keepHours * 3600}
+	RRATimespan ${keepDays * 86400}
+</Plugin>
+`);
+
+for (let p in sort(keys(plugins))) {
+	print(`\n<LoadPlugin ${p}>\n\tInterval ${intervals[p]}\n</LoadPlugin>\n`);
+	if (length(plugins[p])) {
+		print(`<Plugin ${p}>\n`);
+		for (let o in plugins[p])
+			print(`\t${o}\n`);
+		print(`</Plugin>\n`);
+	}
+}

@@ -3,7 +3,7 @@
 Здесь две разные вещи:
 
 - **исходный фид** — этот репозиторий (`wrtnavsegda`): Makefile пакетов (`halo`, `halo-mod-*`,
-  `halo-metrics`, `opkg-repository`, …), их подключает SDK OpenWrt (`feeds.conf`);
+  `irzos-metrics`, `opkg-repository`, …), их подключает SDK OpenWrt (`feeds.conf`);
 - **фид ipk** (репозиторий opkg) — каталог собранных пакетов с подписанным индексом `Packages`,
   его раздаёт HTTP-сервер, а роутер получает пакеты через `opkg update` / `opkg install`.
 
@@ -62,9 +62,9 @@ make package/feeds/irz/lighttpd/compile
   `scripts/router.sh ipk` donyx (сначала rsync рабочей копии и каталогов пакетов на машину сборки).
 
 Обновить пакеты из последних исходников — `scripts/build-feed` этого репозитория (без списка
-пакетов — актуальные из `scripts/feed-packages`: Halo и модули, halo-metrics, opkg-repository,
+пакетов — актуальные из `scripts/feed-packages`: Halo и модули, irzos-metrics, opkg-repository,
 horizon-uc, aurora-uc; новый пакет фида — дописать туда; в аргументах — имена пакетов или
-каталогов: `halo-preview`, `zenith-uc`, `halo-metrics-collectd` собирают свой каталог), на машине
+каталогов: `halo-preview`, `zenith-uc`, `irzos-metrics-collectd` собирают свой каталог), на машине
 сборки (git pull клона, feeds update, clean, сборка всех вместе, подписанные индексы):
 
 ```sh
@@ -114,7 +114,7 @@ build-feed: indexes signed, all packages built
 со своим `PKG_RELEASE` (`opkg-repository`) — их номер: новую версию даёт его подъём в Makefile.
 Коммит donyx скрипт узнаёт один раз и передаёт всем пакетам (`HALO_COMMIT`): коммит, запушенный
 посреди сборки, не попадёт только в часть модулей. Прежние версии собранных пакетов из фида
-удаляются (по имени пакета, так что и `halo-preview`, `zenith-uc`, `halo-metrics-collectd`). Без
+удаляются (по имени пакета, так что и `halo-preview`, `zenith-uc`, `irzos-metrics-collectd`). Без
 доступа к GitHub Halo собирается из закреплённого коммита `HALO_PINNED`. Свой коммит или
 ветка — `HALO_COMMIT=<хеш> scripts/build-feed <SDK> …`, `HALO_BRANCH=<ветка> scripts/build-feed <SDK> …`.
 
