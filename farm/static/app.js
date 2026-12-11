@@ -162,6 +162,8 @@ function renderBuilds() {
         const l = b.live || {};
         st = `<span class="st warn">идёт ${l.current || 0}/${l.total || 0} · ${mmss(l.elapsed || 0)} · +${l.idle || 0}с</span>`;
       } else if (b.status === "dry-run") st = `<span class="st mut">dry-run</span>`;
+      else if (b.status === "failed") st = `<span class="st err">ошибка сборки</span>`;
+      else if (b.status === "stopped") st = `<span class="st err">остановлена</span>`;
       else st = `<span class="st err">${esc(b.status)}</span>`;
       const pub = b.published ? ` · опубликовано` : "";
       return `<div class="row bld"><span class="mono">${b.id}</span><span>${esc(b.flavor)}</span><span class="mono">${esc(b.platform)}</span>
@@ -170,7 +172,9 @@ function renderBuilds() {
     })
     .join("");
   $("#builds").innerHTML = head + (rows || `<div class="empty">Сборок ещё нет.</div>`);
-
+  $("#builds").querySelectorAll("[data-logb]").forEach((b) =>
+    b.addEventListener("click", () => openLog(b.dataset.logb))
+  );
 }
 
 function renderControls() {
@@ -345,6 +349,19 @@ function renderPackages() {
     .join("");
 
   $("#packages").innerHTML = head + (rows || `<div class="empty">Ничего не найдено.</div>`);
+
+  const fail = $("#buildfail");
+  if (fail) {
+    const failed = pkgData.last_status === "failed" || pkgData.last_status === "stopped";
+    fail.style.display = failed && pkgData.build ? "" : "none";
+    if (failed && pkgData.build) {
+      $("#buildfailtitle").textContent = pkgData.last_status === "stopped"
+        ? `Сборка #${pkgData.build.id} остановлена`
+        : `Сборка #${pkgData.build.id} не прошла`;
+      $("#buildfailmsg").textContent = pkgData.error || "причина — в логе сборки";
+      $("#buildfaillog").onclick = () => openLog(pkgData.build.id);
+    }
+  }
 
   const staleNames = [...new Set(pkgData.packages.filter((p) => p.stale && p.dir).map((p) => p.name))];
   const staleBtn = $("#buildstale");

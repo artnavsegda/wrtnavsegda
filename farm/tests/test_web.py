@@ -79,6 +79,22 @@ class BuildPhaseTest(unittest.TestCase):
             self.assertEqual(web._build_phase(farm, {"id": 5}), "done")
 
 
+class BuildErrorTest(unittest.TestCase):
+    def test_error_from_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            farm = SimpleNamespace(builds_dir=Path(d))
+            (Path(d) / "7").mkdir()
+            log = Path(d) / "7" / "build.log"
+            log.write_text("[10:00:00] feeds update/install\n$ make package/x\nfarm: нет каталога в репозитории: x\n")
+
+            self.assertEqual(web._build_error(farm, {"id": 7, "status": "ok"}), "")
+            self.assertEqual(web._build_error(farm, {"id": 7, "status": "stopped"}), "сборка остановлена")
+            self.assertEqual(
+                web._build_error(farm, {"id": 7, "status": "failed"}),
+                "farm: нет каталога в репозитории: x",
+            )
+
+
 class PlanTest(unittest.TestCase):
     def setUp(self):
         self.farm = config.load()

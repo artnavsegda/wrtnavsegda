@@ -359,6 +359,7 @@ class App:
             current = {"dir": cur_dir, "last": last_lines[-1].strip() if last_lines else ""}
         return {"feed": flavor.feed, "packages": rows, "build": build, "current": current,
                 "phase": phase, "last_status": last["status"] if last else None,
+                "error": _build_error(farm, dict(last)) if last else "",
                 "plan": {"total": len(farm.packages(flavor)), "running": stages is not None,
                          "current": 0 if not stages else 1,
                          "dir": stages["current"] if stages else ""}}
@@ -900,6 +901,29 @@ def _build_phase(farm, build: dict) -> str:
     if any("собрано" in line and "манифест" in line for line in lines):
         return "publish"
     return "build"
+
+
+def _build_error(farm, build: dict) -> str:
+    """Короткая причина упавшей/остановленной сборки для главной страницы."""
+    if not build:
+        return ""
+    status = build.get("status")
+    if status == "stopped":
+        return "сборка остановлена"
+    if status != "failed":
+        return ""
+    path = farm.builds_dir / str(build["id"]) / "build.log"
+    if not path.exists():
+        return ""
+    try:
+        lines = path.read_text(errors="replace").splitlines()[-120:]
+    except OSError:
+        return ""
+    for line in reversed(lines):
+        text = line.strip()
+        if text and not text.startswith("$ "):
+            return text[:300]
+    return ""
 
 
 def _progress(farm, build: dict, total_dirs: int) -> dict | None:

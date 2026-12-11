@@ -252,3 +252,9 @@ dialog .blockhead{padding:14px 16px;margin:0;border-bottom:1px solid var(--line)
 @media (max-width:900px){.prov{grid-template-columns:1fr}}
 
 .st.warn .spin{border-color:#FDE68A;border-top-color:var(--amber)}
+
+.buildfail{display:flex;justify-content:space-between;align-items:center;gap:14px;background:var(--red-bg);border:1px solid #FCA5A5;color:#7F1D1D;border-radius:12px;padding:12px 16px;margin-bottom:12px}
+.buildfail b{font-size:12.5px}
+.failmsg{font-family:var(--mono);font-size:10.5px;margin-top:4px;word-break:break-word}
+.buildfail button{background:#fff;border-color:#FCA5A5;color:var(--red);white-space:nowrap}
+.row.bld{grid-template-columns:56px 80px 1fr 150px 215px 160px}
