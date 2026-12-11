@@ -82,7 +82,7 @@ class BuildPhaseTest(unittest.TestCase):
 class BuildErrorTest(unittest.TestCase):
     def test_error_from_log(self):
         with tempfile.TemporaryDirectory() as d:
-            farm = SimpleNamespace(builds_dir=Path(d))
+            farm = SimpleNamespace(builds_dir=Path(d), state_dir=Path(d))
             (Path(d) / "7").mkdir()
             log = Path(d) / "7" / "build.log"
             log.write_text("[10:00:00] feeds update/install\n$ make package/x\nfarm: нет каталога в репозитории: x\n")
@@ -92,6 +92,24 @@ class BuildErrorTest(unittest.TestCase):
             self.assertEqual(
                 web._build_error(farm, {"id": 7, "status": "failed"}),
                 "farm: нет каталога в репозитории: x",
+            )
+
+    def test_error_falls_back_to_web_build_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            farm = SimpleNamespace(builds_dir=Path(d), state_dir=Path(d))
+            (Path(d) / "16").mkdir()
+            (Path(d) / "16" / "build.log").write_text(
+                "[10:00:00] feeds update/install\nInstalling package 'x' from halo\n"
+            )
+            (Path(d) / "web-build.log").write_text(
+                "$ farm/main.py build --only aurora\n"
+                "[10:00:00] build #15 · irz\n"
+                "$ farm/main.py build --only x y\n"
+                "[10:00:00] build #16 · irz\nfarm: нет каталога в репозитории: y\n"
+            )
+            self.assertEqual(
+                web._build_error(farm, {"id": 16, "status": "failed"}),
+                "farm: нет каталога в репозитории: y",
             )
 
 

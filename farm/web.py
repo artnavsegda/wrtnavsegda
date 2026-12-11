@@ -903,6 +903,26 @@ def _build_phase(farm, build: dict) -> str:
     return "build"
 
 
+def _looks_like_error(text: str) -> bool:
+    low = text.lower()
+    return (
+        "farm:" in low
+        or "ошибка" in low
+        or "не прошла" in low
+        or "***" in text
+        or "error" in low
+        or "нет каталога" in low
+    )
+
+
+def _last_error_line(lines: list[str]) -> str:
+    for line in reversed(lines):
+        text = line.strip()
+        if text and not text.startswith("$ ") and _looks_like_error(text):
+            return text[:300]
+    return ""
+
+
 def _build_error(farm, build: dict) -> str:
     """Короткая причина упавшей/остановленной сборки для главной страницы."""
     if not build:
@@ -913,16 +933,26 @@ def _build_error(farm, build: dict) -> str:
     if status != "failed":
         return ""
     path = farm.builds_dir / str(build["id"]) / "build.log"
-    if not path.exists():
-        return ""
-    try:
-        lines = path.read_text(errors="replace").splitlines()[-120:]
-    except OSError:
-        return ""
-    for line in reversed(lines):
-        text = line.strip()
-        if text and not text.startswith("$ "):
-            return text[:300]
+    if path.exists():
+        try:
+            reason = _last_error_line(path.read_text(errors="replace").splitlines()[-120:])
+        except OSError:
+            reason = ""
+        if reason:
+            return reason
+    # Старые сборки писали ошибку процесса только в web-build.log.
+    shared = Path(getattr(farm, "state_dir", "")) / "web-build.log"
+    if shared.exists():
+        try:
+            lines = shared.read_text(errors="replace").splitlines()
+        except OSError:
+            lines = []
+        marker = f"build #{build['id']} "
+        start = 0
+        for i, line in enumerate(lines):
+            if marker in line:
+                start = i
+        return _last_error_line(lines[start:])
     return ""
 
 

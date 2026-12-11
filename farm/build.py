@@ -355,7 +355,8 @@ class Builder:
                 published = publish_build(self.farm, manifest, dry_run=self.opts.dry_run)
                 self.log(f"опубликовано в {self.farm.publish_root / self.flavor.feed}")
             return Result(self.build_id, manifest, published)
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 — причина должна остаться в логе сборки
+            self.log(f"сборка не прошла: {exc}")
             if self.conn:
                 state.finish_build(self.conn, self.build_id, "failed", now(), manifest or None)
             raise
