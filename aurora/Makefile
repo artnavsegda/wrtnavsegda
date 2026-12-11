@@ -114,10 +114,16 @@ ifeq ($(DONYX), 1)
 endif
 	# npm install, как прод-build.sh: package-lock.json не всегда в согласии с package.json;
 	# build:runtime — общий runtime для dashboard-модулей (/usr/share/aurora/runtime/vue.js)
-	cd $(PKG_BUILD_DIR) && npm install --no-audit --no-fund && npm run build && npm run build:runtime
+	cd $(PKG_BUILD_DIR) && npm install --no-audit --no-fund
+	cd $(PKG_BUILD_DIR) && npm run build && npm run build:runtime
+	# JS модулей — отдельные пакеты aurora-mod-*; собираются из этого же исходника
+	cd $(PKG_BUILD_DIR) && npm run build:dash-load-module && npm run build:firmware-module
 	# lighttpd отдаёт все .js/.css с Content-Encoding: gzip; postbuild сжал только
-	# основной build, поэтому runtime (и скопированный в него external.css) сжимаем здесь
-	cd $(PKG_BUILD_DIR) && for f in dist/runtime/*.js dist/runtime/*.css; do \
+	# основной build, поэтому runtime и бандлы модулей сжимаем здесь
+	cd $(PKG_BUILD_DIR) && for f in \
+		dist/runtime/*.js dist/runtime/*.css \
+		modules/dash-load/dist/*.js modules/dash-load/dist/*.css \
+		modules/firmware/dist/*.js modules/firmware/dist/*.css; do \
 		[ -f "$$f" ] || continue; \
 		gzip -9 -c "$$f" > "$$f.tmp" && mv "$$f.tmp" "$$f"; \
 	done
@@ -154,4 +160,68 @@ define Package/$(PKG_NAME)/postinst
 exit 0
 endef
 
+# Dashboard-модуль load: JS, манифест, раздел сводки и CGI истории. Метрики —
+# из irzos-metrics (базовая метрика load уже входит в него).
+define Package/aurora-mod-dash-load
+	SECTION:=custom
+	CATEGORY:=irzOS
+	PKGARCH:=all
+	TITLE:=Aurora dashboard module: load
+	DEPENDS:=+aurora +irzos-metrics-backend
+endef
+
+define Package/aurora-mod-dash-load/description
+	CPU/RAM/load average charts with hour and day history for Aurora
+endef
+
+define Package/aurora-mod-dash-load/install
+	$(INSTALL_DIR) $(1)/usr/share/aurora/modules/dashboard/load
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/modules/dash-load/dist/index.js $(1)/usr/share/aurora/modules/dashboard/load/
+	echo '{"load":"load/index.js"}' > $(1)/usr/share/aurora/modules/dashboard/manifest.json
+	$(INSTALL_DIR) $(1)/usr/share/horizont/script/dashboard.d
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/modules/dash-load/backend/dashboard.d/0160-load.uc $(1)/usr/share/horizont/script/dashboard.d/
+	$(INSTALL_DIR) $(1)/usr/share/aurora/script/metrics
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/modules/dash-load/backend/script/metrics/history $(1)/usr/share/aurora/script/metrics/
+endef
+
+# Страница обновления прошивки: JS-модуль схемы, схема /system/firmware и CGI
+# firmware/info + firmware/buildbot. Схему подхватывает horizont после перезапуска.
+define Package/aurora-mod-firmware
+	SECTION:=custom
+	CATEGORY:=irzOS
+	PKGARCH:=all
+	TITLE:=Aurora module: firmware upgrade
+	DEPENDS:=+aurora
+endef
+
+define Package/aurora-mod-firmware/description
+	Firmware upgrade page and build-farm catalog for Aurora
+endef
+
+define Package/aurora-mod-firmware/install
+	$(INSTALL_DIR) $(1)/usr/share/aurora/modules/firmware
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/modules/firmware/dist/index.js $(1)/usr/share/aurora/modules/firmware/
+	$(INSTALL_DIR) $(1)/usr/share/horizont/schema/system
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/modules/firmware/schema/system/firmware.json $(1)/usr/share/horizont/schema/system/
+	$(INSTALL_DIR) $(1)/usr/share/aurora/script/firmware
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/modules/firmware/backend/script/firmware/info $(1)/usr/share/aurora/script/firmware/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/modules/firmware/backend/script/firmware/buildbot $(1)/usr/share/aurora/script/firmware/
+endef
+
+define Package/aurora-mod-firmware/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+/etc/init.d/horizont restart 2>/dev/null
+exit 0
+endef
+
+define Package/aurora-mod-firmware/postrm
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+/etc/init.d/horizont restart 2>/dev/null
+exit 0
+endef
+
 $(eval $(call BuildPackage,$(PKG_NAME)))
+$(eval $(call BuildPackage,aurora-mod-dash-load))
+$(eval $(call BuildPackage,aurora-mod-firmware))

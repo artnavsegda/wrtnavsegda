@@ -9,8 +9,8 @@
 #   <SDK>   — каталог SDK OpenWrt, в feeds.conf которого этот репозиторий — src-link halo;
 #   пакеты  — имена пакетов или каталогов фида (halo-preview, zenith-uc, irzos-metrics-collectd —
 #             по индексу фида SDK собирается их каталог: halo, horizon-uc, irzos-metrics);
-#             по умолчанию — список scripts/feed-packages (актуальные: Halo и модули,
-#             irzos-metrics, opkg-repository, horizon-uc, aurora-uc).
+#             по умолчанию — список scripts/feed-packages (актуальные: Aurora и модули,
+#             Halo и модули, irzos-metrics, opkg-repository, horizon-uc, aurora-uc).
 #
 # Halo — из последнего коммита ветки split donyx (halo.mk; HALO_COMMIT=<хеш>, HALO_BRANCH=<ветка>
 # — другой), номер выпуска — время сборки, один на все пакеты. Шаги: git pull этого клона (если
