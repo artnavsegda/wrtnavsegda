@@ -124,8 +124,8 @@ endif
 		dist/runtime/*.js dist/runtime/*.css \
 		modules/dash-load/dist/*.js modules/dash-load/dist/*.css \
 		modules/firmware/dist/*.js modules/firmware/dist/*.css; do \
-		[ -f "$$f" ] || continue; \
-		gzip -9 -c "$$f" > "$$f.tmp" && mv "$$f.tmp" "$$f"; \
+		[ -f "$$$$f" ] || continue; \
+		gzip -t "$$$$f" 2>/dev/null || { gzip -9 -n -c "$$$$f" > "$$$$f.tmp" && mv "$$$$f.tmp" "$$$$f"; }; \
 	done
 endef
 
