@@ -62,10 +62,11 @@ make package/feeds/irz/lighttpd/compile
   `scripts/router.sh ipk` donyx (сначала rsync рабочей копии и каталогов пакетов на машину сборки).
 
 Обновить пакеты из последних исходников — `scripts/build-feed` этого репозитория (без списка
-пакетов — актуальные из `scripts/feed-packages`: Halo и модули, irzos-metrics, opkg-repository,
-horizon-uc, aurora-uc; новый пакет фида — дописать туда; в аргументах — имена пакетов или
-каталогов: `halo-preview`, `zenith-uc`, `irzos-metrics-collectd` собирают свой каталог), на машине
-сборки (git pull клона, feeds update, clean, сборка всех вместе, подписанные индексы):
+пакетов — актуальные из `scripts/feed-packages`: aurora, Halo и модули, irzos-metrics,
+opkg-repository, horizon-uc, aurora-uc; новый пакет фида — дописать туда; в аргументах —
+имена пакетов или каталогов: `halo-preview`, `zenith-uc`, `irzos-metrics-collectd` собирают
+свой каталог), на машине сборки (git pull клона, feeds update, clean, сборка всех вместе,
+подписанные индексы):
 
 ```sh
 ~/Coding/wrtnavsegda/scripts/build-feed ~/sdk24-r50/openwrt-sdk-…            # всё из scripts/feed-packages
@@ -152,17 +153,23 @@ Halo и модули собирать вместе, одной командой:
 Перед сборкой прежние ipk этих пакетов удалить из `bin/packages/<арх>/halo/` (`router.sh` делает
 это сам): иначе в фид попадут обе версии.
 
-### Локальный апгрейд Aurora на Vue 3
+### Локальный апгрейд Aurora на Vue 3 (vue3-mod)
 
 Пока прошивка собирается с Vue 2 (пин `compressed` в `irzos-feeds`), интерфейс можно
 обновить пакетом из этого фида:
 
-- `aurora` (каталог `aurora/`) собирается из ветки `vue3` репозитория aurora
-  (`AURORA_BRANCH`, закреплённый `AURORA_PINNED` — для сборки прошивки и fallback),
-  сборка — `npm install && npm run build` (Vite), установка — в `/usr/share/aurora`;
-- вне сборки прошивки версия пакета — `1.3-r<время сборки>`: она выше прошивочной
-  `0.1-r11`, поэтому `opkg` обновляет установленный Vue 2, а не считает даунгрейдом;
-  каждая сборка из ветки получает новый номер выпуска, и `opkg upgrade` её видит;
+- `aurora` (каталог `aurora/`) собирается из ветки `vue3-mod` репозитория aurora
+  (`AURORA_BRANCH`, закреплённый `AURORA_PINNED` — для сборки прошивки и fallback;
+  `AURORA_BRANCH=vue3` — прежняя ветка без модулей), сборка —
+  `npm install && npm run build && npm run build:runtime` (Vite), установка — в
+  `/usr/share/aurora`, runtime для dashboard-модулей — в
+  `/usr/share/aurora/runtime/vue.js`;
+- сам dashboard-модуль (`dash-load`) ставится отдельным пакетом; здесь — только
+  runtime для него;
+- вне сборки прошивки версия пакета — `2.0-r<время сборки>`: она выше прошивочной
+  `0.1-r11` и прежнего локального `1.3`, поэтому `opkg` обновляет установленный Vue 2,
+  а не считает даунгрейдом; каждая сборка из ветки получает новый номер выпуска,
+  и `opkg upgrade` её видит;
 - сборка: `scripts/build-feed <SDK> aurora` (или без аргументов — `aurora` добавлен в
   `scripts/feed-packages`); пакет попадает в фид `halo` SDK — `bin/packages/<арх>/halo`,
   индекс — `make package/index` (build-feed делает это сам);

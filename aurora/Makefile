@@ -1,16 +1,18 @@
 include $(TOPDIR)/rules.mk
 -include ../fw-version.mk
 
-# Веб-интерфейс Aurora (Vue 3 + Vite) для прод-прошивки (irzOS 1.2, horizont) —
+# Веб-интерфейс Aurora (Vue 3 + Vite + модули) для прод-прошивки (irzOS 1.2, horizont) —
 # локальный вариант корпоративного aurora-фида (irzos-feeds/aurora): Vue 2 → Vue 3,
-# webpack → Vite. Отличия от корпоративного: сборка — npm run build (dist/, уже с
-# gzip-in-place через postbuild), icons.js — в репозитории (с import Iconify),
-# пересобирать не нужно. Сборка из рабочей копии: AURORA_SRC=<каталог aurora> make …;
-# иначе — последний коммит ветки vue3 (AURORA_PINNED — для сборки прошивки и fallback).
+# webpack → Vite. Отличия от корпоративного: сборка — npm run build и build:runtime
+# (dist/; gzip — postbuild для основного build и отдельно для runtime), icons.js — в
+# репозитории (с import Iconify), пересобирать не нужно. Сборка из рабочей копии:
+# AURORA_SRC=<каталог aurora> make …; иначе — последний коммит ветки vue3-mod
+# (AURORA_PINNED — для сборки прошивки и fallback).
 PKG_NAME:=aurora
-# Вне сборки прошивки — версия выше продовой (0.1 dev / 1.2 release), чтобы opkg
-# апгрейдил установленный aurora (Vue 2, 0.1-r11) на этот (Vue 3), а не считал даунгрейдом
-PKG_VERSION:=$(if $(FW_MAJOR),$(FW_MAJOR).$(FW_MINOR),1.3)
+# Вне сборки прошивки — версия выше продовой (0.1 dev / 1.2 release) и прежнего
+# локального 1.3, чтобы opkg апгрейдил установленный aurora (Vue 2, 0.1-r11)
+# на этот (Vue 3 + модули), а не считал даунгрейдом
+PKG_VERSION:=$(if $(FW_MAJOR),$(FW_MAJOR).$(FW_MINOR),2.0)
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=git@gitlab.radiofid.ru:Routers/Developing/zos/aurora.git
@@ -19,14 +21,14 @@ PKG_SOURCE_SUBDIR:=$(PKG_NAME)-$(PKG_VERSION)
 # Какой коммит:
 #   AURORA_COMMIT=<хеш> make …   — этот;
 #   сборка прошивки (FW_MAJOR)   — закреплённый AURORA_PINNED (воспроизводимость);
-#   иначе                        — последний коммит ветки AURORA_BRANCH (vue3) на сервере
+#   иначе                        — последний коммит ветки AURORA_BRANCH (vue3-mod) на сервере
 #                                  (git ls-remote при разборе Makefile). Нет доступа к
 #                                  серверу — AURORA_PINNED с предупреждением.
 # Локальный фид: каждая сборка из ветки получает номер выпуска по времени, поэтому
-# opkg видит новую сборку (PKG_VERSION 1.3 вышепродовой 0.1 — установленный Vue 2
+# opkg видит новую сборку (PKG_VERSION 2.0 выше продовой 0.1/1.3 — установленный Vue 2
 # обновляется, а не считается даунгрейдом).
-AURORA_PINNED:=0b714deaf14bd3d222e3ee64f858160ab732f1d3
-AURORA_BRANCH?=vue3
+AURORA_PINNED:=2ea3ae6fd8aff786fa1f365fd79e1ecd41c2442c
+AURORA_BRANCH?=vue3-mod
 ifeq ($(AURORA_COMMIT),)
   ifneq ($(FW_MAJOR)$(AURORA_SRC),)
     AURORA_COMMIT:=$(AURORA_PINNED)
@@ -68,7 +70,7 @@ define Package/$(PKG_NAME)
 	SECTION:=custom
 	CATEGORY:=irzOS
 	PKGARCH:=all
-	TITLE:=irzOS web interface (Aurora, Vue 3)
+	TITLE:=irzOS web interface (Aurora, Vue 3 + modules)
 	DEPENDS:= \
 		+@LIGHTTPD_SSL \
 		+lighttpd \
@@ -93,7 +95,7 @@ define Package/$(PKG_NAME)/config
 endef
 
 define Package/$(PKG_NAME)/description
-	WEB (Vue 3)
+	WEB (Vue 3, modules)
 endef
 
 define Build/Compile
@@ -110,8 +112,15 @@ ifeq ($(DONYX), 1)
 		$(PKG_BUILD_DIR)/index.html > $(PKG_BUILD_DIR)/index.html.tmp
 	mv $(PKG_BUILD_DIR)/index.html.tmp $(PKG_BUILD_DIR)/index.html
 endif
-	# npm install, как прод-build.sh: package-lock.json не всегда в согласии с package.json
-	cd $(PKG_BUILD_DIR) && npm install --no-audit --no-fund && npm run build
+	# npm install, как прод-build.sh: package-lock.json не всегда в согласии с package.json;
+	# build:runtime — общий runtime для dashboard-модулей (/usr/share/aurora/runtime/vue.js)
+	cd $(PKG_BUILD_DIR) && npm install --no-audit --no-fund && npm run build && npm run build:runtime
+	# lighttpd отдаёт все .js/.css с Content-Encoding: gzip; postbuild сжал только
+	# основной build, поэтому runtime (и скопированный в него external.css) сжимаем здесь
+	cd $(PKG_BUILD_DIR) && for f in dist/runtime/*.js dist/runtime/*.css; do \
+		[ -f "$$f" ] || continue; \
+		gzip -9 -c "$$f" > "$$f.tmp" && mv "$$f.tmp" "$$f"; \
+	done
 endef
 
 define Package/$(PKG_NAME)/install
