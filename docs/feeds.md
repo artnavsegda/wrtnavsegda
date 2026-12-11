@@ -174,7 +174,8 @@ Halo и модули собирать вместе, одной командой:
   а не считает даунгрейдом; каждая сборка из ветки получает новый номер выпуска,
   и `opkg upgrade` её видит;
 - сборка: `scripts/build-feed <SDK> aurora aurora-mod-dash-load aurora-mod-firmware`
-  (все три — из каталога `aurora`; без аргументов они также в `scripts/feed-packages`);
+  (все три — из каталога `aurora`; без аргументов собирается каталог `aurora`,
+  а вместе с ним и модули — он уже в `scripts/feed-packages`);
   пакеты попадают в фид `halo` SDK — `bin/packages/<арх>/halo`,
   индекс — `make package/index` (build-feed делает это сам);
 - на роутере: `opkg update && opkg install aurora aurora-mod-dash-load aurora-mod-firmware`
