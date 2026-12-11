@@ -168,7 +168,7 @@ function renderBuilds() {
       const pub = b.published ? ` · опубликовано` : "";
       return `<div class="row bld"><span class="mono">${b.id}</span><span>${esc(b.flavor)}</span><span class="mono">${esc(b.platform)}</span>
         <span class="mono">${dt(b.started)}</span><span>${st}${pub}</span>
-        <span><a class="button" href="/build/${b.id}">сборка</a></span></div>`;
+        <span style="display:flex;gap:6px;justify-content:flex-end"><a class="button" href="/build/${b.id}">сборка</a>${b.status === "failed" || b.status === "stopped" ? `<button class="mini" data-logb="${b.id}">лог</button>` : ""}</span></div>`;
     })
     .join("");
   $("#builds").innerHTML = head + (rows || `<div class="empty">Сборок ещё нет.</div>`);

@@ -386,6 +386,15 @@ class App:
                 cur = logs[-1]
                 tail = cur.read_text(errors="replace").splitlines()[-120:]
                 lines += ["", f"--- {cur.name} ---"] + tail
+        try:
+            conn = state.connect(farm.state_dir)
+            row = conn.execute("select status from builds where id=?", (build_id,)).fetchone()
+        except Exception:  # noqa: BLE001
+            row = None
+        if row and row["status"] in ("failed", "stopped"):
+            reason = _build_error(farm, {"id": build_id, "status": row["status"]})
+            if reason and not any(reason in line for line in lines[-5:]):
+                lines += ["", f"--- причина: {reason} ---"]
         return {"lines": lines, "exists": True, "size": path.stat().st_size}
 
     # ---------- действия ----------
